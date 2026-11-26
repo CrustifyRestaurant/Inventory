@@ -400,6 +400,40 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh
 .aab-delete{background:rgba(192,57,43,0.15);color:var(--red);border:1px solid rgba(192,57,43,0.3);}
 .aab-save{background:var(--green);color:white;box-shadow:0 3px 0 var(--dark-green);}
 .aab-cancel{background:var(--surface2);color:var(--text2);border:1px solid var(--border);}
+/* ══ SUMMARY DASHBOARD (Cash + Closing) ══ */
+.sum-wrap{display:flex !important;flex-direction:column;gap:18px;margin-bottom:22px;}
+.sum-sec{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;}
+.sum-head{display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid var(--border);background:linear-gradient(90deg,rgba(255,255,255,0.05),transparent);}
+.sum-head-ic{font-size:18px;}
+.sum-head-t{font-family:'Outfit',sans-serif;font-size:13px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--text);}
+.sum-head-s{margin-left:auto;font-size:12px;color:var(--text3);font-weight:600;text-align:right;}
+.sum-body{padding:16px 18px;}
+.sum-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;}
+.sum-tile{position:relative;border-radius:14px;padding:16px 18px 14px 20px;background:var(--surface2);border:1px solid var(--border);overflow:hidden;}
+.sum-tile::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c,var(--text3));}
+.sum-tile .v{font-family:'Outfit',sans-serif;font-size:26px;font-weight:900;color:var(--c,var(--text));line-height:1.1;font-variant-numeric:tabular-nums;}
+.sum-tile .l{font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--text2);margin-top:7px;}
+.sum-tile .h{font-size:12px;color:var(--text3);margin-top:4px;line-height:1.4;}
+.sum-tile.dim{opacity:.45;}
+.sum-tile.big{background:linear-gradient(135deg,rgba(255,255,255,0.07),rgba(255,255,255,0.02));}
+.pay-row{display:grid;grid-template-columns:120px 1fr 110px 46px;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.04);}
+.pay-row:last-child{border-bottom:none;}
+.pay-name{font-size:13px;font-weight:700;color:var(--text);}
+.pay-bar{height:10px;border-radius:6px;background:var(--surface3);overflow:hidden;}
+.pay-bar i{display:block;height:100%;border-radius:6px;background:var(--c);}
+.pay-amt{font-family:'Outfit',sans-serif;font-size:15px;font-weight:800;text-align:right;color:var(--c);font-variant-numeric:tabular-nums;}
+.pay-pct{font-size:12px;color:var(--text3);text-align:right;font-weight:700;}
+.wf-row{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,0.05);font-size:14px;}
+.wf-sign{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex-shrink:0;}
+.wf-sign.plus{background:rgba(39,174,96,0.18);color:var(--green);}
+.wf-sign.minus{background:rgba(192,57,43,0.18);color:var(--red);}
+.wf-lbl{flex:1;color:var(--text);font-weight:600;}
+.wf-lbl small{display:block;font-size:11px;color:var(--text3);font-weight:500;margin-top:1px;}
+.wf-val{font-family:'Outfit',sans-serif;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums;}
+.wf-total{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding:16px 20px;border-radius:14px;background:linear-gradient(135deg,rgba(39,174,96,0.25),rgba(39,174,96,0.08));border:1px solid rgba(39,174,96,0.5);}
+.wf-total .t{font-family:'Outfit',sans-serif;font-size:13px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--green);}
+.wf-total .a{font-family:'Outfit',sans-serif;font-size:32px;font-weight:900;color:white;font-variant-numeric:tabular-nums;}
+@media (max-width:600px){.pay-row{grid-template-columns:90px 1fr 80px;}.pay-pct{display:none;}.sum-tile .v{font-size:22px;}}
 /* ── Roomier expense rows (Edit Cashier Report + End-of-Shift) ── */
 #xc-edit-modal .modal-box,
 #decl-modal .modal-box{max-width:560px;}
@@ -985,10 +1019,16 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh
   <button class="refresh-btn" onclick="renderClosingReport()">↻ Load</button>
   <button class="print-report-btn" onclick="printClosingReport()">🖨️ Print Report</button>
   <button class="print-report-btn" onclick="exportClosingExcel()" style="color:var(--green);border-color:var(--green);">📊 Export Excel</button>
+  <button class="print-report-btn" onclick="exportClosingStatement()" style="color:#bb77ff;border-color:#bb77ff;">🧾 Closing Statement</button>
   <button class="print-report-btn" onclick="closeAllShiftsAndArchive()" style="background:var(--red);color:white;border-color:var(--red);font-weight:800;">
     🔒 CLOSE SHIFTS & START FRESH
   </button>
   </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap;">
+        <span style="font-size:13px;font-weight:700;color:var(--text2);">🏍️ Total paid to riders (Rs):</span>
+        <input type="number" id="rider-payout-input" min="0" placeholder="0" style="width:130px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--orange);font-family:'Outfit',sans-serif;font-size:15px;font-weight:700;outline:none;">
+        <button class="refresh-btn" onclick="saveRiderPayout()" style="color:var(--green);border-color:var(--green);">💾 Save</button>
       </div>
       <div class="closing-stats" id="closing-stats"></div>
       <div class="closing-breakdown" id="closing-breakdown"></div>
@@ -1106,6 +1146,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh
       <button class="pay-method-btn"           id="pm-jazzcash"  onclick="selectPayMethod('jazzcash')">📱 JazzCash</button>
       <button class="pay-method-btn"           id="pm-foodpanda" onclick="selectPayMethod('foodpanda')">🐼 FoodPanda</button>
       <button class="pay-method-btn"           id="pm-split"     onclick="selectPayMethod('split')">✂️ Split</button>
+      <button class="pay-method-btn"           id="pm-creditmeal" onclick="selectPayMethod('credit meal')">👷 Credit Meal</button>
     </div>
     <!-- Cash section -->
 <div id="cash-pay-section">
@@ -1650,10 +1691,11 @@ function _isFinanceExpense(o) {
   return /^\s*\[FINANCE\]/i.test(s);
 }
 function computeCashInHand(orders, opening) {
-  let cash = opening || 0;
+  let cash = (opening || 0) - (_riderPayout || 0);
   (orders || []).forEach(o => {
     if (o.method === 'cash')          cash += o.total;
     else if (o.method === 'cash-in')  cash += o.total;
+    else if (o.method === 'credit meal')    cash += o.total;
     else if (o.method === 'split')    cash += (o.splitCash || o.split_cash || 0);
     else if (o.method === 'cash-out') cash -= Math.abs(o.total);
     else if (o.method === 'expense' && !_isFinanceExpense(o)) cash -= Math.abs(o.total);
@@ -1662,6 +1704,7 @@ function computeCashInHand(orders, opening) {
   return Math.round(cash);
 }
 let _takeawayPaymentInProgress = false;
+let _riderPayout = 0;
 // ══════════════════════════════════
 // SHARED DATE RANGE (syncs Cash / Closing / History / Analytics pickers)
 // ══════════════════════════════════
@@ -1788,10 +1831,39 @@ currentStaffRole = staffRecord.role;
 currentStaffPermissions = staffRecord.permissions || {};
 {
   const _ssKey = 'crustify_shift_start_' + activeBranch + '_' + currentStaff;
-  const _saved = localStorage.getItem(_ssKey);
-  const _d = _saved ? new Date(_saved) : null;
-  shiftStart = (_d && !isNaN(_d)) ? _d : new Date();
-  if (!_d || isNaN(_d)) localStorage.setItem(_ssKey, shiftStart.toISOString());
+  let _d = null;
+  try { const _saved = localStorage.getItem(_ssKey); _d = _saved ? new Date(_saved) : null; } catch(e) {}
+  if (_d && isNaN(_d)) _d = null;
+  if (_d && (Date.now() - _d.getTime()) > 16 * 60 * 60 * 1000) _d = null;   // older than 16h = previous shift
+  if (_d) {
+    try {
+      const { data: _lc } = await sb.from('shift_closures').select('closed_at').eq('branch', activeBranch)
+        .order('closed_at', { ascending: false }).limit(1).maybeSingle();
+      if (_lc && _lc.closed_at && new Date(_lc.closed_at) > _d) _d = null;  // day was closed after this start
+    } catch(e) {}
+  }
+  shiftStart = _d || new Date();
+  _declResume = null;
+  if (currentStaffRole !== 'Admin') {
+    try {
+      const { data: _pd } = await sb.from('cashier_declarations')
+        .select('session_id,attempt_no,has_mismatch,shift_start,created_at')
+        .eq('branch', activeBranch).eq('staff', currentStaff)
+        .gte('created_at', new Date(Date.now() - 6*3600*1000).toISOString())
+        .order('created_at', { ascending: false }).limit(10);
+      if (_pd && _pd.length) {
+        const _last = _pd[0];
+        const _sess = _pd.filter(r => r.session_id === _last.session_id);
+        const _maxAtt = Math.max(..._sess.map(r => r.attempt_no));
+        if (_last.has_mismatch && _maxAtt < 2) {
+          _declResume = { session: _last.session_id, attempt: _maxAtt + 1 };
+          const _orig = _sess.map(r => r.shift_start).filter(Boolean).sort()[0];
+          if (_orig) shiftStart = new Date(_orig);
+        }
+      }
+    } catch (e) { console.warn('resume check failed:', e.message); }
+  }
+  try { localStorage.setItem(_ssKey, shiftStart.toISOString()); } catch(e) {}
 }
 ensureDeviceCode();
 _loadSharedDateRange();
@@ -2547,7 +2619,7 @@ async function _loadActiveTables() {
     // failed but the sale was actually recorded.
     const CLOSING_METHODS = new Set([
       'cash', 'card', 'bank', 'jazzcash', 'foodpanda',
-      'split', 'void', 'discarded', 'deleted-delivery'
+      'split', 'credit meal', 'void', 'discarded', 'deleted-delivery'
     ]);
     let closedTxIds = new Set();
     if (orderIds.length) {
@@ -4692,8 +4764,8 @@ function openPayModal() {
   document.getElementById('split-cash').value = '';
   document.getElementById('split-card').value = '';
   payMethod = 'cash';
-  ['cash','card','bank','jazzcash','foodpanda','split'].forEach(m => {
-    document.getElementById('pm-'+m).classList.toggle('selected', m === 'cash');
+  ['cash','card','bank','jazzcash','foodpanda','split','credit meal'].forEach(m => {
+    document.getElementById('pm-'+m.replace(' ','')).classList.toggle('selected', m === 'cash');
   });
   document.getElementById('cash-pay-section').style.display = 'none';
   document.getElementById('split-pay-section').style.display = 'none';
@@ -4702,8 +4774,8 @@ function openPayModal() {
 
 function selectPayMethod(m) {
   payMethod = m;
-  ['cash','card','bank','jazzcash','foodpanda','split'].forEach(id => {
-    document.getElementById('pm-'+id).classList.toggle('selected', id === m);
+  ['cash','card','bank','jazzcash','foodpanda','split','credit meal'].forEach(id => {
+    document.getElementById('pm-'+id.replace(' ','')).classList.toggle('selected', id === m);
   });
   document.getElementById('cash-pay-section').style.display = 'none';
   document.getElementById('split-pay-section').style.display = m === 'split' ? 'block' : 'none';
@@ -4830,7 +4902,7 @@ async function completePayment() {
     saveCustomerRecord();
 
     _paidIdsCacheTime = 0;
-    const cashPart = payMethod === 'cash' ? grand : payMethod === 'split' ? sale.splitCash : 0;
+    const cashPart = (payMethod === 'cash' || payMethod === 'credit meal') ? grand : payMethod === 'split' ? sale.splitCash : 0;
     cashInHand += cashPart;
     salesTotal  += grand;
     document.getElementById('bar-cash').textContent   = 'Rs ' + cashInHand;
@@ -5795,7 +5867,114 @@ async function addCashOut() {
   document.getElementById('bar-cash').textContent = 'Rs '+cashInHand;
   saveTodaySales(); renderCashView(); showToast('Cash Out: Rs '+amt,'error');
 }
+// ───────── SUMMARY HELPERS ─────────
+function sumByMethod(list) {
+  const t = { cash:0, card:0, bank:0, jazzcash:0, foodpanda:0, creditmeal:0 };
+  (list || []).forEach(o => {
+    const m = String(o.method || '').toLowerCase(), amt = Number(o.total) || 0;
+    if (m === 'split') {
+      t.cash += Number(o.split_cash ?? o.splitCash) || 0;
+      t.card += Number(o.split_card ?? o.splitCard) || 0;
+    } else { const k = m.replace(' ', ''); if (k in t) t[k] += amt; }
+  });
+  return t;
+}
+function _grossOf(t) {
+  const sub = Number(t.subtotal)||0, disc = Number(t.discount ?? t.disc)||0, sc = Number(t.sc)||0,
+        del = Number(t.delivery_charge ?? t.deliveryCharge)||0, tot = Number(t.total)||0;
+  return sub > 0 ? sub : Math.max(0, tot - sc - del + disc);
+}
 
+async function loadRiderPayout(fromVal, toVal) {
+  _riderPayout = 0;
+  try {
+    const { data } = await sb.from('rider_payouts').select('amount')
+      .eq('branch', activeBranch).eq('range_from', _dtLocalToISO(fromVal)).eq('range_to', _dtLocalToISO(toVal)).maybeSingle();
+    _riderPayout = data ? (Number(data.amount) || 0) : 0;
+  } catch(e) {}
+  const el = document.getElementById('rider-payout-input'); if (el) el.value = _riderPayout || '';
+}
+async function saveRiderPayout() {
+  const amt = Math.max(0, parseFloat(document.getElementById('rider-payout-input').value) || 0);
+  const f = document.getElementById('closing-date-from').value, t = document.getElementById('closing-date-to').value;
+  const res = await sbWrite('rider_payouts','upsert',[{branch:activeBranch, range_from:_dtLocalToISO(f), range_to:_dtLocalToISO(t), amount:amt, set_by:currentStaff}],{onConflict:'branch,range_from,range_to'});
+  if (res && res.error) { showToast('Could not save rider payout','error'); return; }
+  showToast('Rider payout saved','success'); renderClosingReport();
+}
+
+function buildSummaryHTML(list, opening) {
+  const R = v => 'Rs ' + Math.round(v || 0).toLocaleString('en-PK');
+  const sum = (a, f) => a.reduce((s, o) => s + (Number(f(o)) || 0), 0);
+  const NB = ['cash-in','cash-out','void','return','expense','discarded','deleted-delivery','item-void'];
+  const bills = list.filter(o => !NB.includes(o.method));
+  const by = m => list.filter(o => o.method === m);
+
+  const pm = sumByMethod(bills);
+  const gross = sum(bills, _grossOf);
+  const disc  = sum(bills, o => o.disc ?? o.discount);
+  const net   = gross - disc;
+  const sc    = sum(bills, o => o.sc);
+  const grand = sum(bills, o => o.total);
+  const avg   = bills.length ? Math.round(grand / bills.length) : 0;
+
+  const del = bills.filter(o => o.type === 'Delivery');
+  const delTotal = sum(del, o => o.delivery_charge ?? o.deliveryCharge);
+  const heldByRider = _riderPayout || 0;
+  const delOnline = sum(del.filter(o => ['card','bank','jazzcash','foodpanda'].includes(o.method)), o => o.delivery_charge ?? o.deliveryCharge);
+
+  const cashIn  = sum(by('cash-in'),  o => o.total);
+  const cashOut = sum(by('cash-out'), o => Math.abs(o.total));
+  const expenses = sum(by('expense').filter(o => !_isFinanceExpense(o)), o => Math.abs(o.total));
+  const financeExp = sum(by('expense').filter(_isFinanceExpense), o => Math.abs(o.total));
+  const returns = sum(by('return'),   o => Math.abs(o.total));
+  const expected = computeCashInHand(list, opening);
+
+  const tile = (v, l, h, c, cls) =>
+    `<div class="sum-tile ${cls || ''}" style="--c:${c}"><div class="v">${v}</div><div class="l">${l}</div>${h ? `<div class="h">${h}</div>` : ''}</div>`;
+  const sec = (ic, title, sub, body) =>
+    `<div class="sum-sec"><div class="sum-head"><span class="sum-head-ic">${ic}</span><span class="sum-head-t">${title}</span><span class="sum-head-s">${sub || ''}</span></div><div class="sum-body">${body}</div></div>`;
+
+  const s1 = sec('📈', 'Sales Overview', bills.length + ' bills · avg ' + R(avg),
+    `<div class="sum-grid">
+      ${tile(R(gross), 'Gross Sale', 'Before discounts', 'var(--green)')}
+      ${tile('− ' + R(disc), 'Discounts', 'Given to customers', 'var(--red)')}
+      ${tile(R(net), 'Net Sale', 'Gross minus discounts', 'var(--green)', 'big')}
+      ${tile(R(grand), 'Grand Total', 'What customers paid (incl. service charge &amp; delivery)', 'var(--orange)', 'big')}
+      ${tile(R(sc), 'Service Charge', 'Collected on dine-in', 'var(--gold)')}
+    </div>`);
+
+  const payTotal = pm.cash + pm.card + pm.bank + pm.jazzcash + pm.foodpanda + pm.creditmeal;
+  const pct = v => payTotal ? Math.round(v / payTotal * 100) : 0;
+  const payRow = (ic, name, v, c) =>
+    `<div class="pay-row" style="--c:${c}"><div class="pay-name">${ic} ${name}</div><div class="pay-bar"><i style="width:${pct(v)}%"></i></div><div class="pay-amt">${R(v)}</div><div class="pay-pct">${pct(v)}%</div></div>`;
+  const s2 = sec('💳', 'How Customers Paid', 'Total ' + R(payTotal),
+    payRow('💵','Cash',pm.cash,'var(--red)') + payRow('💳','Card',pm.card,'var(--blue)') +
+    payRow('🏦','Bank',pm.bank,'var(--purple)') + payRow('📱','JazzCash',pm.jazzcash,'var(--orange)') +
+    payRow('🐼','FoodPanda',pm.foodpanda,'var(--green)') + payRow('👷','Credit Meals',pm.creditmeal,'var(--gold)'));
+
+  const s3 = sec('🏍️', 'Delivery Rider Fees', del.length + ' delivery bills',
+    `<div class="sum-grid">
+      ${tile(R(delTotal), 'Delivery Fees Charged', 'All delivery bills', 'var(--orange)', 'big')}
+      ${tile(R(delOnline), 'Fees in Online Bills', 'Already inside bank/card/JazzCash totals', 'var(--blue)')}
+      ${tile(R(heldByRider), 'Paid to Riders', 'Entered at closing, taken from drawer', 'var(--red)')}
+      ${tile(R(delTotal - heldByRider), 'Fee Profit', 'Fees charged minus rider pay', 'var(--green)')}
+    </div>`);
+
+  const wf = (sign, label, sub, v) =>
+    `<div class="wf-row"><div class="wf-sign ${sign === '+' ? 'plus' : 'minus'}">${sign === '+' ? '+' : '−'}</div><div class="wf-lbl">${label}${sub ? `<small>${sub}</small>` : ''}</div><div class="wf-val" style="color:${sign === '+' ? 'var(--green)' : 'var(--red)'}">${R(v)}</div></div>`;
+  const s4 = sec('💵', 'Cash Drawer', 'Should match the cash you count',
+    wf('+','Opening Balance','Float at start',opening) +
+    wf('+','Cash Collected','Cash sales (split bills: cash part)',pm.cash) +
+    wf('+','Credit Meals','Settled in cash',pm.creditmeal) +
+    wf('+','Cash In','Money added to drawer',cashIn) +
+    wf('-','Paid to Riders','Entered at closing',heldByRider) +
+    wf('-','Cash Out','Money taken from drawer',cashOut) +
+    wf('-','Till Expenses','Paid from drawer',expenses) +
+    `<div class="wf-total"><span class="t">Expected in Drawer</span><span class="a">${R(expected)}</span></div>
+     <div style="font-size:12px;color:var(--text3);margin-top:12px;">Also recorded (not in drawer): Returns ${R(returns)} · Finance expenses ${R(financeExp)}</div>`);
+
+  return s1 + s2 + s3 + s4;
+}
 function renderCashView(txList, openingBal, isRange) {
   const orders = txList || completedOrders;
   const opening = openingBal !== undefined ? openingBal : openingBalance;
@@ -5822,6 +6001,10 @@ const billsCount = orders.filter(o=>!['cash-in','cash-out','void','return','expe
 <div class="cash-card"><div class="cash-card-label">Bills${isRange?'':' Today'}</div><div class="cash-card-value">${billsCount}</div></div>
 <div class="cash-card"><div class="cash-card-label">Expenses</div><div class="cash-card-value red">Rs ${orders.filter(o=>o.method==='expense').reduce((s,o)=>s+Math.abs(o.total),0)}</div></div>
   `;
+
+  const _ce = document.getElementById('cash-cards');
+  _ce.className = 'sum-wrap';
+  _ce.innerHTML = buildSummaryHTML(orders, opening);
 
   document.getElementById('tx-tbody').innerHTML = orders.slice().reverse().map(o => `
     <tr>
@@ -5866,17 +6049,9 @@ async function loadCashForRange(fromVal, toVal) {
   if (!fromVal) fromVal = todayKey() + 'T00:00';
   if (!toVal) toVal = todayKey() + 'T23:59';
   const fromDate = fromVal.slice(0,10);
+  await loadRiderPayout(fromVal, toVal);
   let txs = [];
-  try {
-    const { data } = await sb.from('shift_transactions')
-      .select('*').eq('branch', activeBranch)
-      .gte('created_at', _dtLocalToISO(fromVal)).lte('created_at', _dtLocalToISO(toVal))
-      .order('created_at', { ascending: true });
-    txs = data || [];
-  } catch(e) { txs = []; }
-  txs = mergeInPendingTx(txs, activeBranch, _dtLocalToISO(fromVal), _dtLocalToISO(toVal));
-  const pendingCount = txs.filter(t => t._pending).length;
-  if (pendingCount) showToast(pendingCount + ' sale(s) not yet synced — included from local queue', 'error');
+  try { txs = await _xcFetchAll(_dtLocalToISO(fromVal), _dtLocalToISO(toVal)); } catch(e) { txs = []; }
 
   const mapped = txs.map(t => ({
     billNo: t.bill_no, table: t.table_loc, type: t.type,
@@ -5885,6 +6060,7 @@ async function loadCashForRange(fromVal, toVal) {
     staff: t.staff, deliveryAddress: t.delivery_address || '',
     deliveryCharge: t.delivery_charge || 0,
     splitCash: t.split_cash || 0, splitCard: t.split_card || 0,
+    subtotal: t.subtotal || 0, sc: t.sc || 0, disc: t.discount || 0,
     kitchenOrderId: t.kitchen_order_id || null
   }));
 
@@ -5932,7 +6108,7 @@ async function printCashDrawerReport() {
       <div style="font-size:11px;margin-bottom:4px;text-align:center;">${fromLabel} → ${toLabel}</div>
       <div style="border-bottom:1px dashed #000;margin:3px 0;"></div>
       <div style="font-size:13px;line-height:1.7;">
-        <div style="display:flex;justify-content:space-between;"><span>Bills:</span><span>${billsCount}</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>Bills:</span><span>${orders.filter(o=>!['cash-in','cash-out','void','return','expense','discarded','deleted-delivery','item-void'].includes(o.method)).length}</span></div>
         <div style="display:flex;justify-content:space-between;"><span>Opening Balance:</span><span>Rs ${opening}</span></div>
         <div style="display:flex;justify-content:space-between;"><span>Cash Sales:</span><span>Rs ${totalCash}</span></div>
         <div style="display:flex;justify-content:space-between;"><span>Card Sales:</span><span>Rs ${totalCard}</span></div>
@@ -5958,18 +6134,13 @@ async function renderClosingReport() {
   if (!fromEl.value) fromEl.value = todayKey() + 'T00:00';
   if (!toEl.value) toEl.value = todayKey() + 'T23:59';
   const fromDate = fromEl.value.slice(0,10), toDate = toEl.value.slice(0,10);
+  await loadRiderPayout(fromEl.value, toEl.value);
 
   document.getElementById('closing-date').textContent =
     fromEl.value.replace('T',' ') + ' → ' + toEl.value.replace('T',' ') + ' | ' + activeBranch;
 
   let txs = [];
-  try {
-    const { data } = await sb.from('shift_transactions')
-      .select('*').eq('branch', activeBranch)
-      .gte('created_at', _dtLocalToISO(fromEl.value)).lte('created_at', _dtLocalToISO(toEl.value))
-      .order('created_at', { ascending: true });
-    txs = data || [];
-  } catch(e) { txs = []; } // don't bail — offline queue may still have today's sales
+  try { txs = await _xcFetchAll(_dtLocalToISO(fromEl.value), _dtLocalToISO(toEl.value)); } catch(e) { txs = []; }
   txs = mergeInPendingTx(txs, activeBranch, _dtLocalToISO(fromEl.value), _dtLocalToISO(toEl.value));
   const pendingCount = txs.filter(t => t._pending).length;
   if (pendingCount) showToast(pendingCount + ' sale(s) not yet synced — included from local queue', 'error');
@@ -6051,6 +6222,10 @@ async function renderClosingReport() {
       <div class="cb-row" style="margin-bottom:8px;"><span style="padding-left:12px;">Voids</span><span class="cb-row-val" style="color:var(--red);">${staffVoids}</span></div>
     `;
   }).join('<div style="border-top:1px solid var(--border);margin:4px 0;"></div>');
+
+  const _csEl = document.getElementById('closing-stats');
+  _csEl.className = 'sum-wrap';
+  _csEl.innerHTML = buildSummaryHTML(txs, opening);
 
   document.getElementById('closing-breakdown').innerHTML = `
     <div class="cb-section">
@@ -6139,6 +6314,7 @@ async function printClosingReport() {
         <div style="display:flex;justify-content:space-between;"><span>Cash Outs:</span><span>Rs ${cashOuts}</span></div>
         <div style="display:flex;justify-content:space-between;"><span>Expenses:</span><span>Rs ${expenses}</span></div>
         <div style="display:flex;justify-content:space-between;"><span>Opening Bal:</span><span>Rs ${opening}</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>Paid to Riders:</span><span>Rs ${_riderPayout}</span></div>
         <div style="display:flex;justify-content:space-between;border-top:1px solid #000;padding-top:2px;font-weight:900;font-size:13px;"><span>Hand Over:</span><span>Rs ${computeCashInHand(txs, opening)}</span></div>
       </div>
       <div style="border-top:1px dashed #000;margin-top:5px;padding-top:4px;font-size:11px;text-align:center;">Printed by: ${currentStaff} — ${now.toLocaleString('en-PK')}</div>
@@ -6147,6 +6323,211 @@ async function printClosingReport() {
     window.print();
     setTimeout(() => { document.getElementById('print-area').innerHTML=''; }, 3000);
   }, 500);
+}
+async function exportClosingStatement() {
+  if (typeof ExcelJS === 'undefined') { showToast('Excel library not loaded — refresh the page', 'error'); return; }
+  if (!sb || !isOnline) { showToast('No internet connection', 'error'); return; }
+  const fromVal = document.getElementById('closing-date-from').value || (todayKey() + 'T00:00');
+  const toVal   = document.getElementById('closing-date-to').value   || (todayKey() + 'T23:59');
+  const fromISO = _dtLocalToISO(fromVal), toISO = _dtLocalToISO(toVal);
+  showToast('Building closing statement…', 'success');
+  await loadRiderPayout(fromVal, toVal);
+
+  let txs;
+  try { txs = await _xcFetchAll(fromISO, toISO); }
+  catch (e) { showToast('Could not load data: ' + e.message, 'error'); return; }
+  const opening = (await fetchOpeningBalance(activeBranch, fromVal.slice(0, 10))).amount;
+  let decls = [];
+  try {
+    const { data } = await sb.from('cashier_declarations').select('*').eq('branch', activeBranch)
+      .gte('shift_end', fromISO).lte('shift_end', toISO).order('shift_end', { ascending: true });
+    decls = data || [];
+  } catch (e) {}
+  let creditIssued = 0, creditCollected = 0;
+  try {
+    const { data: ci } = await sb.from('credit_accounts').select('amount').eq('branch', activeBranch).gte('issued_at', fromISO).lte('issued_at', toISO);
+    creditIssued = (ci || []).reduce((s, c) => s + (Number(c.amount) || 0), 0);
+    const { data: cp } = await sb.from('credit_payments').select('amount').eq('branch', activeBranch).gte('paid_at', fromISO).lte('paid_at', toISO);
+    creditCollected = (cp || []).reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  } catch (e) {}
+
+  const sum = (a, f) => a.reduce((s, t) => s + (Number(f(t)) || 0), 0);
+  const bills = txs.filter(t => !_XC_NON_BILL.includes(t.method));
+  const by = m => txs.filter(t => t.method === m);
+  const pm = sumByMethod(bills);
+  const dine = bills.filter(t => t.type === 'Dine-In');
+  const take = bills.filter(t => t.type === 'Takeaway');
+  const deliv = bills.filter(t => t.type === 'Delivery');
+  const totalSale = sum(bills, t => t.total);
+  const gross = sum(bills, _grossOf);
+  const disc = sum(bills, t => t.discount);
+  const expRows = by('expense').filter(t => !_isFinanceExpense(t));
+  const cashInHand = computeCashInHand(txs, opening);
+  const delFeesTotal = sum(deliv, t => t.delivery_charge);
+  const feeHeld = sumDeliveryFeesHeldByRider(deliv);
+
+  const sessions = {};
+  decls.forEach(d => { const k = d.session_id || d.id; (sessions[k] = sessions[k] || []).push(d); });
+  const finals = Object.values(sessions).map(l => l.sort((a, b) => (a.attempt_no || 1) - (b.attempt_no || 1))[l.length - 1])
+    .sort((a, b) => new Date(a.shift_end) - new Date(b.shift_end)).slice(-1);
+  const hasDecl = finals.length > 0;
+  const submitted = sum(finals, d => d.cash_amount);
+  const difference = Math.round(submitted - (cashInHand - opening));
+  const cnt = m => bills.filter(t => t.method === m).length;
+
+  // ---------- styling ----------
+  const C = { bg:'FF0B1020', glass:'FF18213D', glass2:'FF1F2A4D', edge:'FF3D4C7A', dot:'FF2B3760',
+    text:'FFEAF0FF', mute:'FF8FA0C8', teal:'FF4FD1C5', orange:'FFFFA94D', red:'FFFF6B81',
+    green:'FF5BE49B', violet:'FFA99BFF', blue:'FF5AA9FF' };
+  const solid = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+  const grad = (a, b) => ({ type: 'gradient', gradient: 'angle', degree: 0,
+    stops: [{ position: 0, color: { argb: a } }, { position: 1, color: { argb: b } }] });
+  const FONT = 'Segoe UI';
+  const tz = { timeZone: 'Asia/Karachi' };
+  const edge = { style: 'thin', color: { argb: C.edge } };
+  const dot  = { style: 'hair', color: { argb: C.dot } };
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Closing Statement', { views: [{ showGridLines: false }] });
+  ws.columns = [{width:2},{width:34},{width:8},{width:15},{width:2},{width:34},{width:8},{width:15},{width:2},{width:34},{width:8},{width:15},{width:2}];
+  for (let rr = 1; rr <= 45; rr++) for (let cc = 1; cc <= 30; cc++) ws.getCell(rr, cc).fill = solid(C.bg);
+
+  const P = [2, 6, 10];
+  const START = 6;
+  const cur = [START, START, START];
+  const alt = [false, false, false];
+  const hMax = {};
+  const setH = (row, h) => { hMax[row] = Math.max(hMax[row] || 0, h); ws.getRow(row).height = hMax[row]; };
+
+  const band = (row, text, fill, size, color, h) => {
+    ws.mergeCells(row, 2, row, 12);
+    const c = ws.getCell(row, 2);
+    c.value = text; c.fill = fill;
+    c.font = { name: FONT, bold: true, size, color: { argb: color } };
+    c.alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(row).height = h;
+  };
+  band(2, 'Crustify — ' + activeBranch.toUpperCase() + ' BRANCH', grad('FF5B4BDB', 'FF14A39A'), 22, 'FFFFFFFF', 40);
+  band(3, 'DAY CLOSING STATEMENT', solid('FF141B34'), 12, C.violet, 24);
+  band(4, fromVal.replace('T', ' ') + '   →   ' + toVal.replace('T', ' '), solid('FF141B34'), 10, C.mute, 20);
+  ws.getRow(5).height = 10;
+
+  const section = (pi, title, accent, countLbl) => {
+    const row = cur[pi]++, c0 = P[pi];
+    setH(row, 24);
+    [0, 1, 2].forEach(k => {
+      const c = ws.getCell(row, c0 + k);
+      c.fill = grad('FF2A3768', 'FF18213D');
+      c.border = { top: edge, bottom: { style: 'medium', color: { argb: accent } },
+        ...(k === 0 ? { left: { style: 'thick', color: { argb: accent } } } : {}),
+        ...(k === 2 ? { right: edge } : {}) };
+    });
+    const a = ws.getCell(row, c0);
+    a.value = title.toUpperCase();
+    a.font = { name: FONT, bold: true, size: 11, color: { argb: accent } };
+    a.alignment = { vertical: 'middle', indent: 1 };
+    const b = ws.getCell(row, c0 + 1);
+    b.value = countLbl || '';
+    b.font = { name: FONT, bold: true, size: 8, color: { argb: C.mute } };
+    b.alignment = { horizontal: 'center', vertical: 'middle' };
+    const d = ws.getCell(row, c0 + 2);
+    d.value = 'AMOUNT (Rs)';
+    d.font = { name: FONT, bold: true, size: 8, color: { argb: C.mute } };
+    d.alignment = { horizontal: 'right', vertical: 'middle', indent: 1 };
+    alt[pi] = false;
+  };
+  const line = (pi, label, count, amount, o = {}) => {
+    const row = cur[pi]++, c0 = P[pi];
+    alt[pi] = !alt[pi];
+    const bg = o.fill || solid(alt[pi] ? C.glass : C.glass2);
+    setH(row, o.h || 22);
+    [0, 1, 2].forEach(k => {
+      const c = ws.getCell(row, c0 + k);
+      c.fill = bg;
+      c.border = { bottom: o.fill ? edge : dot, ...(k === 0 ? { left: edge } : {}), ...(k === 2 ? { right: edge } : {}) };
+    });
+    const a = ws.getCell(row, c0);
+    a.value = label;
+    a.font = { name: FONT, bold: !!o.bold, size: o.size || 11, color: { argb: o.label || C.text } };
+    a.alignment = { vertical: 'middle', indent: 1 };
+    const b = ws.getCell(row, c0 + 1);
+    b.value = (count === '' || count === undefined) ? null : count;
+    b.font = { name: FONT, size: 10, color: { argb: C.mute } };
+    b.alignment = { horizontal: 'center', vertical: 'middle' };
+    const d = ws.getCell(row, c0 + 2);
+    d.value = amount; d.numFmt = '#,##0';
+    d.font = { name: FONT, bold: !!o.bold, size: o.size || 11, color: { argb: o.color || C.text } };
+    d.alignment = { horizontal: 'right', vertical: 'middle', indent: 1 };
+  };
+
+  // ---------- PANEL 1: Sales + Analysis ----------
+  section(0, 'Sales', C.teal, 'BILLS');
+  line(0, 'Opening Balance', '', opening, { color: C.blue });
+  line(0, 'Dine In Sale', dine.length, sum(dine, t => t.total));
+  line(0, 'Take Away Sale', take.length, sum(take, t => t.total));
+  line(0, 'Delivery', deliv.length, sum(deliv, t => t.total));
+  line(0, 'TOTAL SALE', bills.length, totalSale, { fill: grad('FF1D7F7A', 'FF2B4C9B'), bold: true, size: 13, h: 30, color: 'FFFFFFFF' });
+  section(0, 'Sale Analysis', C.violet);
+  line(0, 'Gross Sale', '', gross);
+  line(0, 'Discount', '', disc, { color: C.red });
+  line(0, 'Net Sale', '', gross - disc, { bold: true, color: C.green });
+  line(0, 'Service Charges', '', sum(bills, t => t.sc), { color: C.orange });
+  line(0, 'Delivery Fees Charged', '', delFeesTotal, { color: C.mute });
+  line(0, '   ↳ kept by riders', '', feeHeld, { color: C.red });
+
+  // ---------- PANEL 2: Payments + Cash reconciliation ----------
+  section(1, 'Payment Methods', C.blue, 'BILLS');
+  line(1, 'Cash Sale', cnt('cash') + cnt('split'), pm.cash, { color: C.green });
+  line(1, 'Credit Card Sale', cnt('card'), pm.card);
+  line(1, 'Jazz Cash', cnt('jazzcash'), pm.jazzcash);
+  line(1, 'Bank Account Payment', cnt('bank'), pm.bank);
+  line(1, 'Food Panda Sale', cnt('foodpanda'), pm.foodpanda);
+  line(1, 'Credit Meals', cnt('credit meal'), pm.creditmeal, { color: C.orange });
+  line(1, 'Credit Issued (Udhaar)', '', creditIssued, { color: C.orange });
+  line(1, 'Credit Collected', '', creditCollected, { color: C.green });
+  section(1, 'Cash Reconciliation', C.orange);
+  line(1, 'CASH IN HAND', '', cashInHand, { fill: grad('FF8A4B12', 'FF5B2D7A'), bold: true, size: 14, h: 32, color: 'FFFFFFFF' });
+  line(1, 'SUBMITTED CASH', hasDecl ? finals.length : '', hasDecl ? submitted : '—', { fill: grad('FF1D5FA8', 'FF3B3FA8'), bold: true, size: 14, h: 32, color: 'FFFFFFFF' });
+  const ok = hasDecl && difference === 0;
+  line(1, 'DIFFERENCE', '', hasDecl ? difference : '—',
+    { fill: hasDecl ? (ok ? grad('FF1B7F4C', 'FF14A39A') : grad('FFA8324A', 'FF6B1F5A')) : solid(C.glass2), bold: true, size: 14, h: 32, color: 'FFFFFFFF' });
+
+  // ---------- PANEL 3: Expenses & adjustments ----------
+  section(2, 'Expenses & Adjustments', C.red, 'COUNT');
+  line(2, 'Expense (paid from till)', expRows.length, sum(expRows, t => Math.abs(t.total)), { color: C.red });
+  line(2, 'Finance Expense (owner / bank)', by('expense').filter(_isFinanceExpense).length, sum(by('expense').filter(_isFinanceExpense), t => Math.abs(t.total)), { color: C.violet });
+  line(2, 'Cash Out', by('cash-out').length, sum(by('cash-out'), t => Math.abs(t.total)), { color: C.red });
+  line(2, 'Cash In', by('cash-in').length, sum(by('cash-in'), t => t.total), { color: C.green });
+  line(2, 'Return Sale', by('return').length, sum(by('return'), t => Math.abs(t.total)), { color: C.red });
+  line(2, 'Voids', by('void').length, sum(by('void'), t => Math.abs(t.total)), { color: C.red });
+  line(2, 'Items Removed After KOT', by('item-void').length, sum(by('item-void'), t => Math.abs(t.total)), { color: C.red });
+  line(2, 'Discarded Orders', by('discarded').length, sum(by('discarded'), t => Math.abs(t.total)), { color: C.red });
+  line(2, 'Deleted Delivery Orders', by('deleted-delivery').length, sum(by('deleted-delivery'), t => Math.abs(t.total)), { color: C.red });
+
+  // ---------- footer ----------
+  const last = Math.max(...cur) + 1;
+  ws.mergeCells(last, 2, last, 12);
+  const f = ws.getCell(last, 2);
+  f.value = 'Printed by ' + currentStaff + ' — ' + new Date().toLocaleString('en-PK', tz) + '   |   ' + bills.length + ' bills   |   Difference = Submitted Cash − (Cash In Hand − Opening Balance)';
+  f.font = { name: FONT, size: 9, color: { argb: C.mute } };
+  f.alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.getRow(last).height = 20;
+
+  ws.pageSetup = {
+    paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1,
+    horizontalCentered: true, verticalCentered: true, printArea: 'A1:M' + (last + 1),
+    margins: { left: 0.25, right: 0.25, top: 0.25, bottom: 0.25, header: 0, footer: 0 }
+  };
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Crustify_' + activeBranch + '_ClosingStatement_' + fromVal.slice(0, 10) + (fromVal.slice(0, 10) === toVal.slice(0, 10) ? '' : '_to_' + toVal.slice(0, 10)) + '.xlsx';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Closing statement exported ✅', 'success');
 }
 async function exportClosingExcel() {
   const fromVal = document.getElementById('closing-date-from').value || (todayKey() + 'T00:00');
@@ -6582,7 +6963,7 @@ async function loadHistoryForRange(fromDateTime, toDateTime) {
 
   try {
     const { data } = await sb.from('shift_transactions')
-      .select('bill_no, type, table_loc, items_text, total, method, created_at, staff, date')
+      .select('id, bill_no, type, table_loc, items_text, total, method, created_at, staff, date, split_cash, split_card, sc, discount, delivery_charge, subtotal, kitchen_order_id')
       .eq('branch', branch)
       .gte('created_at', _dtLocalToISO(fromDateTime)).lte('created_at', _dtLocalToISO(toDateTime))
       .order('created_at', { ascending: true });
@@ -6599,7 +6980,9 @@ async function loadHistoryForRange(fromDateTime, toDateTime) {
     // does NOT depend on shift_reports, which only gets written when a
     // staff member formally closes their shift and can be missing/stale.
     const rangeSales = (txs||[]).filter(t => !['cash-in','cash-out'].includes(t.method));
-    const rangeBillsOnly = rangeSales.filter(t => !['void','return','expense'].includes(t.method));
+    const rangeBillsOnly = rangeSales.filter(t => !['void','return','expense','discarded','deleted-delivery','item-void'].includes(t.method));
+    const rangePm = sumByMethod(rangeBillsOnly);
+    const rangeDelFees = rangeBillsOnly.filter(t => t.type === 'Delivery').reduce((s,t) => s + (t.delivery_charge||0), 0);
     const rangeTotalSales = rangeBillsOnly.reduce((s,t) => s + t.total, 0);
     const rangeCash = rangeSales.filter(t => t.method === 'cash').reduce((s,t) => s + t.total, 0)
       + rangeSales.filter(t => t.method === 'split').reduce((s,t) => s + (t.split_cash||0), 0);
@@ -6622,7 +7005,8 @@ async function loadHistoryForRange(fromDateTime, toDateTime) {
           <div><div style="font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;">Total Sales</div><div style="font-size:20px;font-weight:900;color:var(--green);">Rs ${rangeTotalSales}</div></div>
           <div><div style="font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;">Bills</div><div style="font-size:20px;font-weight:900;color:var(--orange);">${rangeBillsOnly.length}</div></div>
           <div><div style="font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;">Cash</div><div style="font-size:20px;font-weight:900;color:var(--green);">Rs ${rangeCash}</div></div>
-          <div><div style="font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;">Card</div><div style="font-size:20px;font-weight:900;color:var(--blue);">Rs ${rangeCard}</div></div>
+          <div><div style="font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;">Card</div><div style="font-size:20px;font-weight:900;color:var(--blue);">Rs ${rangePm.card}</div><div style="font-size:11px;color:var(--text2);margin-top:4px;line-height:1.5;">🏦 Bank ${rangePm.bank}<br>📱 JazzCash ${rangePm.jazzcash}<br>🐼 Panda ${rangePm.foodpanda}</div></div>
+          <div><div style="font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;">Delivery Fees</div><div style="font-size:20px;font-weight:900;color:var(--orange);">Rs ${rangeDelFees}</div></div>
           <div><div style="font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;">SC Collected</div><div style="font-size:20px;font-weight:900;color:var(--orange);">Rs ${rangeSC}</div></div>
           <div><div style="font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;">Discounts</div><div style="font-size:20px;font-weight:900;color:var(--red);">Rs ${rangeDisc}</div></div>
           <div><div style="font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;">Voids</div><div style="font-size:20px;font-weight:900;color:var(--red);">${rangeVoids.length} (Rs ${rangeVoidTotal})</div></div>
@@ -6658,7 +7042,7 @@ async function loadHistoryForRange(fromDateTime, toDateTime) {
     const perStaffHTML = staffNamesInRange.map(staffName => {
       const sTxs = txs.filter(t => t.staff === staffName);
       const sSales = sTxs.filter(t => !['cash-in','cash-out'].includes(t.method));
-      const sBillsOnly = sSales.filter(t => !['void','return','expense'].includes(t.method));
+      const sBillsOnly = sSales.filter(t => !['void','return','expense','discarded','deleted-delivery','item-void'].includes(t.method));
       const sTotal = sBillsOnly.reduce((s,t) => s + t.total, 0);
       const sCash = sSales.filter(t => t.method === 'cash').reduce((s,t) => s + t.total, 0)
         + sSales.filter(t => t.method === 'split').reduce((s,t) => s + (t.split_cash||0), 0);
@@ -6821,11 +7205,13 @@ function showToast(msg, type='success') {
   toastTimer = setTimeout(()=>t.classList.remove('show'), 2800);
 }
 /* ============ CASHIER DECLARATION + CROSS-CHECK ============ */
-let _declResolve = null, _declSession = '', _declAttempt = 1;
+let _declResolve = null, _declSession = '', _declAttempt = 1, _declResume = null;
 
 function askCashierDeclaration() {
   return new Promise(resolve => {
-    _declResolve = resolve; _declSession = genId(); _declAttempt = 1;
+    _declResolve = resolve;
+    if (_declResume) { _declSession = _declResume.session; _declAttempt = _declResume.attempt; }
+    else { _declSession = genId(); _declAttempt = 1; }
     renderDeclForm();
     document.getElementById('decl-modal').classList.add('open');
     setTimeout(() => { const el = document.getElementById('decl-cash'); if (el) el.focus(); }, 100);
@@ -6920,6 +7306,7 @@ function cancelDeclaration() {
   _declResolve = null;
 }
 function _declFinish() {
+  _declResume = null;
   try { localStorage.removeItem('crustify_shift_start_' + activeBranch + '_' + currentStaff); } catch(e) {}
   closeModal('decl-modal');
   if (_declResolve) _declResolve(true);
@@ -7107,7 +7494,7 @@ function _xcCalc(rows) {
   const s = (arr, f) => arr.reduce((a, t) => a + f(t), 0);
   const bills = rows.filter(t => !_XC_NON_BILL.includes(t.method));
   const held = t => 0; // riders return the fee to the shop
-  const cash = s(bills.filter(t => t.method === 'cash'), t => (t.total || 0) - held(t))
+  const cash = s(bills.filter(t => t.method === 'cash' || t.method === 'credit meal'), t => (t.total || 0) - held(t))
              + s(bills.filter(t => t.method === 'split'), t => t.split_cash || 0);
   const online = s(bills.filter(t => ['jazzcash','card','bank','foodpanda'].includes(t.method)), t => t.total || 0)
                + s(bills.filter(t => t.method === 'split'), t => t.split_card || 0);
