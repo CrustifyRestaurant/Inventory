@@ -1275,6 +1275,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh
         <button class="pay-method-btn" id="atm-pm-jazzcash"  onclick="adminTxSelectMethod('jazzcash')">📱 JazzCash</button>
         <button class="pay-method-btn" id="atm-pm-foodpanda" onclick="adminTxSelectMethod('foodpanda')">🐼 FoodPanda</button>
         <button class="pay-method-btn" id="atm-pm-split"     onclick="adminTxSelectMethod('split')">✂️ Split</button>
+        <button class="pay-method-btn" id="atm-pm-creditmeal" onclick="adminTxSelectMethod('credit meal')">👷 Credit Meal</button>
       </div>
     </div>
     <div class="admin-tx-section">
@@ -6030,7 +6031,7 @@ const billsCount = orders.filter(o=>!['cash-in','cash-out','void','return','expe
         ${o.billNo && !/^(CI|CO|VOID|RTN|ADJ|DISC|DELDEL|EXP|CRPAY)(-X|$)/.test(o.billNo) && !o.billNo.startsWith('SPL') ? 
           `<button onclick="reprintReceipt('${o.billNo}')" style="padding:2px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);font-size:11px;cursor:pointer;" title="Reprint">🖨️</button>` : 
           '<span style="color:var(--text3);font-size:11px;"></span>'}
-        ${currentStaffRole === 'Admin' && o.billNo && o.billNo !== 'CI' && o.billNo !== 'CO' ? `<button onclick="openAdminTxModal('${o.billNo}',true,'${todayKey()}','${activeBranch}')" style="padding:2px 8px;border-radius:4px;border:1px solid rgba(142,68,173,0.4);background:rgba(142,68,173,0.1);color:#bb77ff;font-size:11px;cursor:pointer;" title="Admin Edit">⚙️</button>` : ''}
+        ${currentStaffRole === 'Admin' && o.billNo && o.billNo !== 'CI' && o.billNo !== 'CO' ? `<button onclick="openAdminTxModal('${o.billNo}',true,'${o.date || todayKey()}','${activeBranch}','${o.id || ''}')" style="padding:2px 8px;border-radius:4px;border:1px solid rgba(142,68,173,0.4);background:rgba(142,68,173,0.1);color:#bb77ff;font-size:11px;cursor:pointer;" title="Admin Edit">⚙️</button>` : ''}
         </div>
       </td>
     </tr>
@@ -6054,6 +6055,7 @@ async function loadCashForRange(fromVal, toVal) {
   try { txs = await _xcFetchAll(_dtLocalToISO(fromVal), _dtLocalToISO(toVal)); } catch(e) { txs = []; }
 
   const mapped = txs.map(t => ({
+    id: t.id, date: t.date,
     billNo: t.bill_no, table: t.table_loc, type: t.type,
     items: [], itemsText: t.items_text || '',
     total: t.total, method: t.method, time: new Date(t.created_at),
@@ -8049,6 +8051,7 @@ let _adminTxMethod  = 'cash';
 let _adminTxIsToday = true; // true = today's live data, false = history (DB only)
 let _adminTxDate    = '';
 let _adminTxBranch  = '';
+let _adminTxId      = '';
 
 function _recalcAllTotals() {
   salesTotal = completedOrders
@@ -8060,20 +8063,20 @@ function _recalcAllTotals() {
 
 // Open the admin edit modal for a transaction
 // tx = the completedOrders object (today) or a row object from history DB
-function openAdminTxModal(billNo, isToday, dateStr, branchStr) {
+function openAdminTxModal(billNo, isToday, dateStr, branchStr, txId) {
   if (currentStaffRole !== 'Admin') { showToast('Admin only', 'error'); return; }
-  _adminTxIsToday = isToday;
   _adminTxDate    = dateStr || todayKey();
+  _adminTxIsToday = isToday && _adminTxDate === todayKey();
   _adminTxBranch  = branchStr || activeBranch;
+  _adminTxId      = txId || '';
 
-  // Find the transaction — match on id too if there are multiple bills
-  // sharing the same bill_no, so we always edit/delete the exact one.
   let tx = null;
-  if (isToday) {
-    const matches = completedOrders.filter(o => o.billNo === billNo);
-    tx = matches.length > 1
-      ? matches[matches.length - 1] // most recent — best-effort until user picks
-      : matches[0];
+  if (_adminTxIsToday) {
+    if (_adminTxId) tx = completedOrders.find(o => o.id === _adminTxId);
+    if (!tx) {
+      const matches = completedOrders.filter(o => o.billNo === billNo);
+      tx = matches[matches.length - 1];
+    }
     if (tx) tx._dbId = tx.id;
   }
 
@@ -8088,13 +8091,10 @@ function openAdminTxModal(billNo, isToday, dateStr, branchStr) {
 
 async function _fetchAndOpenAdminTxModal(billNo) {
   try {
-    const { data } = await sb.from('shift_transactions')
-      .select('*')
-      .eq('branch', _adminTxBranch)
-      .eq('bill_no', billNo)
-      .eq('date', _adminTxDate)
-      .order('created_at', { ascending: false })
-      .limit(1);
+    let q = sb.from('shift_transactions').select('*').eq('branch', _adminTxBranch);
+    if (_adminTxId) q = q.eq('id', _adminTxId);
+    else q = q.eq('bill_no', billNo).eq('date', _adminTxDate);
+    const { data } = await q.order('created_at', { ascending: false }).limit(1);
 
     if (!data || !data.length) {
       // Not in Supabase yet — check if it's still sitting in the local
@@ -8109,6 +8109,7 @@ async function _fetchAndOpenAdminTxModal(billNo) {
       return;
     }
     const t = data[0];
+    _adminTxDate = t.date || _adminTxDate;
     const tx = {
       billNo: t.bill_no, table: t.table_loc, type: t.type,
       items: [], itemsText: t.items_text || '',
@@ -8151,8 +8152,8 @@ function _openAdminTxModalWithData(tx) {
   document.getElementById('atm-total-input').value = Math.abs(tx.total);
 
   // Method buttons
-  ['cash','card','bank','jazzcash','foodpanda','split'].forEach(m => {
-    const el = document.getElementById('atm-pm-' + m);
+  ['cash','card','bank','jazzcash','foodpanda','split','credit meal'].forEach(m => {
+    const el = document.getElementById('atm-pm-' + m.replace(' ', ''));
     if (el) el.classList.toggle('selected', m === _adminTxMethod);
   });
 
@@ -8215,8 +8216,8 @@ function adminTxAddItem() {
 
 function adminTxSelectMethod(m) {
   _adminTxMethod = m;
-  ['cash','card','bank','jazzcash','foodpanda','split'].forEach(id => {
-    const el = document.getElementById('atm-pm-' + id);
+  ['cash','card','bank','jazzcash','foodpanda','split','credit meal'].forEach(id => {
+    const el = document.getElementById('atm-pm-' + id.replace(' ', ''));
     if (el) el.classList.toggle('selected', id === m);
   });
 }
@@ -8260,6 +8261,7 @@ async function adminTxDelete() {
     }
 
     closeModal('admin-tx-modal');
+    if (document.getElementById('view-cash').classList.contains('active')) loadCashForRange(_cashViewFrom, _cashViewTo);
     showToast('Transaction deleted ✅', 'success');
 
     // Refresh whichever view triggered this
@@ -8338,6 +8340,7 @@ async function adminTxSave() {
     }
 
     closeModal('admin-tx-modal');
+    if (document.getElementById('view-cash').classList.contains('active')) loadCashForRange(_cashViewFrom, _cashViewTo);
     showToast('Transaction updated ✅', 'success');
 
     if (!_adminTxIsToday) loadHistoryForDate(_adminTxDate);
