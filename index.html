@@ -1715,7 +1715,7 @@ const SB_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsIn
 // STATE
 // ─────────────────────────────────────────────
 let sb = null;
-let DB = { ingredients: [], grn: [], grnItems: [], closing: [], closingItems: [], batches: [], batchItems: [], expenses: [] };
+let DB = { ingredients: [], grn: [], grnItems: [], closing: [], closingItems: [], batches: [], batchItems: [], expenses: [], batchProd: [], stockTx: [] };
 let _charts = {};
 let _dashAlertsExpanded = false;
 let _dashAlertsFullHTML = [];
@@ -1893,6 +1893,12 @@ async function loadAll() {
   DB.batches       = batches || [];
   DB.batchItems    = bItems  || [];
   DB.expenses = exps || [];
+  try {
+    const bp = await fetchAll('batch_production');
+    const st = await fetchAll('stock_transactions');
+    DB.batchProd = bp.data || [];
+    DB.stockTx   = st.data || [];
+  } catch (e) { DB.batchProd = []; DB.stockTx = []; }
   setSyncStatus('ok', `Synced · ${DB.ingredients.length} items`);
   populateCategoryFilter();
 }
@@ -2719,7 +2725,59 @@ async function deleteBatch(id) {
   toast('Batch deleted');
 }
 
+function renderBatchHistory() {
+  const tab = document.getElementById('t-batches');
+  if (!tab) return;
+  let host = document.getElementById('batch-history');
+  if (!host) { host = document.createElement('div'); host.id = 'batch-history'; tab.appendChild(host); }
+  const list = [...DB.batchProd].sort((a, b) => new Date(b.producedat) - new Date(a.producedat)).slice(0, 50);
+  if (!list.length) {
+    host.innerHTML = '<div class="card"><div class="card-header"><span class="card-title"><i class="fas fa-history"></i> Production History</span></div><div class="empty"><i class="fas fa-industry"></i><p>No batches produced yet</p></div></div>';
+    return;
+  }
+  host.innerHTML = '<div class="card"><div class="card-header"><span class="card-title"><i class="fas fa-history"></i> Production History</span></div>' +
+    '<div class="tbl-wrap"><table><thead><tr><th>When</th><th>Batch</th><th>Produced</th><th>Raw Used</th><th style="text-align:right;">Batch Cost</th><th style="text-align:right;">Cost/Unit</th><th>By</th><th></th></tr></thead><tbody>' +
+    list.map(p => {
+      const used = DB.stockTx.filter(t => t.production_id === p.id && safe(t.qty) < 0)
+        .map(t => t.itemname + ' −' + fmtNum(Math.abs(t.qty), 3) + ' ' + t.unit).join(', ');
+      return '<tr><td>' + fmtDateTime(p.producedat) + '</td>' +
+        '<td style="font-weight:700;">' + p.batchname + '</td>' +
+        '<td style="color:var(--success);font-weight:700;">+' + fmtNum(p.qty, 3) + ' ' + (p.unit || '') + '<div style="font-size:11px;color:var(--mid);">' + p.outputname + '</div></td>' +
+        '<td style="font-size:12px;color:var(--danger);">' + (used || '—') + '</td>' +
+        '<td style="text-align:right;font-weight:700;">' + fmtCurrency(p.totalcost) + '</td>' +
+        '<td style="text-align:right;">' + fmtCurrency(p.perunitcost) + '</td>' +
+        '<td>' + (p.producedby || '—') + '</td>' +
+        '<td><button class="btn btn-sm btn-danger" title="Undo this production" onclick="reverseProduction(\'' + p.id + '\')"><i class="fas fa-undo"></i></button></td></tr>';
+    }).join('') + '</tbody></table></div></div>';
+}
+
+async function reverseProduction(id) {
+  if (!canDeleteRecords()) { toast('❌ You do not have permission to delete records', 'err'); return; }
+  const p = DB.batchProd.find(x => x.id === id);
+  if (!p) return;
+  if (!confirm('Undo this production of ' + p.batchname + '?\n\nRaw materials go back to stock and the prepared item is removed.')) return;
+  setSyncStatus('busy', 'Reversing…');
+  const txs = DB.stockTx.filter(t => t.production_id === id);
+  for (const t of txs) {
+    const ing = DB.ingredients.find(i => i.id === t.ingredient_id);
+    if (!ing) continue;
+    ing.currentstock = Math.max(0, safe(ing.currentstock) - safe(t.qty)); // qty is signed, so this reverses it
+    await sb.from('ingredients').update({ currentstock: ing.currentstock, updatedat: new Date().toISOString() }).eq('id', ing.id);
+  }
+  await sb.from('stock_transactions').delete().eq('production_id', id);
+  await sb.from('batch_production').delete().eq('id', id);
+  DB.stockTx = DB.stockTx.filter(t => t.production_id !== id);
+  DB.batchProd = DB.batchProd.filter(x => x.id !== id);
+  renderBatches(); renderIngredients(); renderDashboard();
+  setSyncStatus('ok', 'Synced');
+  toast('Production reversed — stock restored');
+}
+
 function renderBatches() {
+  _renderBatchesCore();
+  renderBatchHistory();
+}
+function _renderBatchesCore() {
   const typeFilter = document.getElementById('batch-type-filter')?.value || '';
   let list = DB.batches;
   if (typeFilter) list = list.filter(b=>b.type===typeFilter);
@@ -2812,6 +2870,99 @@ function produceBatch(batchId) {
 }
 
 async function confirmProduceBatch() {
+  const batchId = document.getElementById('pb-batch-id').value;
+  const batch = DB.batches.find(b => b.id === batchId);
+  if (!batch) return;
+  const recipe = DB.batchItems.filter(i => i.batch_id === batchId);
+  const outputIng = DB.ingredients.find(i => i.id === batch.output_ingredient_id);
+  if (!outputIng) { toast('Output ingredient not found — edit the batch', 'err'); return; }
+
+  const defaultYield = batch.outputqty || batch.totalportion || 0;
+  const producedQty = safe(document.getElementById('pb-qty').value);
+  if (producedQty <= 0) { toast('Enter a quantity greater than 0', 'err'); return; }
+  const whenVal = document.getElementById('pb-when').value;
+  if (!whenVal) { toast('Pick a date & time', 'err'); return; }
+  const producedAt = _dtLocalToISOInv(whenVal);
+  const bizday = new Date(new Date(producedAt).getTime() + 5*3600000).toISOString().slice(0, 10);
+  const ratio = defaultYield > 0 ? producedQty / defaultYield : 1;
+
+  // STEP A — raw ingredients to deduct, costed at their CURRENT average cost
+  const uses = recipe.map(r => {
+    const ing = DB.ingredients.find(i => i.id === r.ingredient_id);
+    const qty = safe(r.portion) * ratio;
+    const cpu = safe(ing?.costperunit);
+    return { ing, qty, cpu, cost: qty * cpu };
+  }).filter(u => u.ing && u.qty > 0 && u.ing.id !== outputIng.id);
+  if (!uses.length) { toast('This batch has no usable materials', 'err'); return; }
+
+  const short = uses.filter(u => safe(u.ing.currentstock) < u.qty);
+  if (short.length && !confirm('⚠️ Not enough stock for:\n' +
+    short.map(u => '• ' + u.ing.name + ': have ' + fmtNum(u.ing.currentstock, 3) + ', need ' + fmtNum(u.qty, 3) + ' ' + u.ing.unit).join('\n') +
+    '\n\nContinue anyway?')) return;
+
+  const totalCost = uses.reduce((s, u) => s + u.cost, 0);
+  const perUnit = totalCost / producedQty;
+  const prodId = uid();
+
+  setSyncStatus('busy', 'Producing batch…');
+
+  // Save the production record FIRST — if this fails, no stock is touched
+  const { error: pErr } = await sb.from('batch_production').insert({
+    id: prodId, batch_id: batchId, batchname: batch.name,
+    output_ingredient_id: outputIng.id, outputname: outputIng.name,
+    qty: producedQty, unit: outputIng.unit,
+    totalcost: totalCost, perunitcost: perUnit,
+    producedat: producedAt, producedby: CURRENT_USER?.username || '', bizday
+  });
+  if (pErr) { toast('❌ ' + pErr.message + ' — run the batch SQL first', 'err'); setSyncStatus('ok', ''); return; }
+
+  const txRows = uses.map(u => ({
+    id: uid(), production_id: prodId, ingredient_id: u.ing.id, itemname: u.ing.name, unit: u.ing.unit,
+    qty: -u.qty, costperunit: u.cpu, cost: u.cost, type: 'batch_use', bizday
+  }));
+  txRows.push({
+    id: uid(), production_id: prodId, ingredient_id: outputIng.id, itemname: outputIng.name, unit: outputIng.unit,
+    qty: producedQty, costperunit: perUnit, cost: totalCost, type: 'batch_output', bizday
+  });
+  const { error: tErr } = await sb.from('stock_transactions').insert(txRows);
+  if (tErr) {
+    await sb.from('batch_production').delete().eq('id', prodId);
+    toast('❌ ' + tErr.message, 'err'); setSyncStatus('ok', ''); return;
+  }
+
+  // Deduct raw stock
+  for (const u of uses) {
+    u.ing.currentstock = Math.max(0, safe(u.ing.currentstock) - u.qty);
+    await sb.from('ingredients').update({ currentstock: u.ing.currentstock, updatedat: new Date().toISOString() }).eq('id', u.ing.id);
+  }
+  // Add prepared stock + update its average cost from the real batch cost
+  const newAvg = weightedAvgCost(outputIng.currentstock, outputIng.costperunit, producedQty, perUnit);
+  outputIng.currentstock = safe(outputIng.currentstock) + producedQty;
+  outputIng.costperunit = newAvg;
+  await sb.from('ingredients').update({
+    currentstock: outputIng.currentstock, costperunit: newAvg, updatedat: new Date().toISOString()
+  }).eq('id', outputIng.id);
+
+  await sb.from('batches').update({ lastproducedat: producedAt }).eq('id', batchId);
+  batch.lastproducedat = producedAt;
+
+  DB.batchProd.unshift({
+    id: prodId, batch_id: batchId, batchname: batch.name, output_ingredient_id: outputIng.id, outputname: outputIng.name,
+    qty: producedQty, unit: outputIng.unit, totalcost: totalCost, perunitcost: perUnit,
+    producedat: producedAt, producedby: CURRENT_USER?.username || '', bizday
+  });
+  DB.stockTx.push(...txRows);
+
+  closeM('m-produce-batch');
+  renderBatches();
+  renderIngredients();
+  renderDashboard();
+  setSyncStatus('ok', 'Synced');
+  toast('✅ Produced ' + fmtNum(producedQty, 3) + ' ' + outputIng.unit + ' of ' + outputIng.name + ' · cost ' + fmtCurrency(totalCost));
+}
+
+// old version, no longer used
+async function _oldConfirmProduceBatch() {
   const batchId = document.getElementById('pb-batch-id').value;
   const batch = DB.batches.find(b=>b.id===batchId);
   if (!batch) return;
@@ -3204,9 +3355,14 @@ async function commitUploadGRN() {
 // CLOSING
 // ─────────────────────────────────────────────
 function getGRNTodayForIng(ingId, bizday) {
-  return DB.grnItems
+  const grn = DB.grnItems
     .filter(i => i.ingredient_id===ingId && DB.grn.some(g=>g.id===i.grn_id && g.bizday===bizday))
     .reduce((s,i)=>s+safe(i.qty), 0);
+  // batch movements that day: raw used (negative) and prepared produced (positive)
+  const batchNet = DB.stockTx
+    .filter(t => t.ingredient_id===ingId && t.bizday===bizday)
+    .reduce((s,t)=>s+safe(t.qty), 0);
+  return grn + batchNet;
 }
 
 async function getPOSConsumedForIng(ingId, bizday) {
