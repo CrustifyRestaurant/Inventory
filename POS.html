@@ -255,6 +255,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh
 /* ── CLOSING ── */
 #view-closing{flex-direction:column;overflow-y:auto;padding:18px;align-items:stretch;}
 #view-history{flex-direction:column;overflow-y:auto;padding:18px;align-items:stretch;}
+#view-credit{flex-direction:column;overflow-y:auto;padding:18px;align-items:stretch;}
 .closing-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;}
 .closing-date{font-family:'Outfit',sans-serif;font-size:12px;color:var(--text2);letter-spacing:1px;}
 .print-report-btn{padding:8px 18px;border-radius:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);font-family:'Outfit',sans-serif;font-size:12px;font-weight:700;cursor:pointer;text-transform:uppercase;letter-spacing:1px;}
@@ -3251,12 +3252,15 @@ document.getElementById('collect-btn').style.display = 'block';
   updateActionButtonsState();
 }
 function updateActionButtonsState() {
-  const sentToKitchen = !!currentOrder.id || !!currentOrder.sentToKitchen;
+  const everSent = !!currentOrder.id || !!currentOrder.sentToKitchen;
+  const hasUnsentItems = (currentOrder.items || []).some(i => (i.addedAfterKOT || 0) > 0 && !i.returned);
+  currentOrder.needsKitchenUpdate = hasUnsentItems;
+  const ready = everSent && !hasUnsentItems;
   ['print-bill-btn', 'collect-btn', 'takeaway-pay-btn'].forEach(id => {
     const btn = document.getElementById(id);
     if (!btn) return;
-    btn.disabled = !sentToKitchen;
-    btn.title = sentToKitchen ? '' : 'Send to kitchen first';
+    btn.disabled = !ready;
+    btn.title = ready ? '' : (everSent ? 'New items added — send to kitchen again' : 'Send to kitchen first');
   });
 }
 
@@ -3579,6 +3583,7 @@ function addItemToOrder(item, price, qty=1, note='') {
     document.getElementById('pending-banner').classList.remove('show');
   }
   saveTableOrder(); renderOrderItems();
+  updateActionButtonsState();
   showToast(item.n + (wasSentAlready ? ' added — tap 🖨️ Kitchen to send it' : ' added'), wasSentAlready ? 'error' : 'success');
 }
 
@@ -3790,6 +3795,7 @@ function renderOrderItems() {
     list.appendChild(row);
   });
   renderOrderTotals();
+  updateActionButtonsState();
 }
 
 function changeItemQty(idx, d) {
@@ -3805,6 +3811,7 @@ function changeItemQty(idx, d) {
   }
   saveTableOrder(); renderOrderItems();
   if (wasSentAlready) {
+    updateActionButtonsState();
     showToast('⚠️ Added after KOT — tap 🖨️ Kitchen to send it', 'error');
   }
 }
@@ -4179,6 +4186,9 @@ let splitMode = 'items';
 
 function openSplitModal() {
   if (!currentOrder.items.length) { showToast('No items to split', 'error'); return; }
+  if (currentOrder.needsKitchenUpdate || currentOrder.items.some(i => (i.addedAfterKOT || 0) > 0 && !i.returned)) {
+    showToast('New items added — tap 🖨️ Kitchen first', 'error'); return;
+  }
   splitPeople = 2;
   splitItemMethod = 'cash';
   splitAmtMethod = 'cash';
@@ -4835,6 +4845,12 @@ async function completePayment() {
       if (c + k < grand) { showToast('Total paid is less than bill amount', 'error'); throw new Error('validation'); }
     }
  
+    let creditPlan = null;
+    if (payMethod === 'credit meal') {
+      creditPlan = await pickCreditAccountForMeal(grand);
+      if (!creditPlan) { showToast('Credit account not chosen — payment cancelled', 'error'); throw new Error('validation'); }
+    }
+
     const pct      = currentOrder.type === 'Dine-In' ? getSCPct() : 0;
     const scOn     = currentOrder.type === 'Dine-In' ? scEnabled : false;
     const discAmt  = parseFloat(document.getElementById('disc-amount').value) || 0;
@@ -4903,6 +4919,9 @@ async function completePayment() {
     saveCustomerRecord();
 
     _paidIdsCacheTime = 0;
+    if (creditPlan) {
+      await applyCreditMealPlan(creditPlan, grand, sale.items.map(i => i.qty + 'x ' + i.name).join(', '), sale);
+    }
     const cashPart = (payMethod === 'cash' || payMethod === 'credit meal') ? grand : payMethod === 'split' ? sale.splitCash : 0;
     cashInHand += cashPart;
     salesTotal  += grand;
@@ -5614,6 +5633,46 @@ async function renderCreditView() {
   }).join('');
 }
 
+// Keeps the Credit tab in step when admin deletes / edits a Credit Meal bill
+async function syncCreditForSale(saleId, newMethod, newTotal) {
+  if (!sb || !saleId) return;
+  try {
+    const { data: link } = await sb.from('credit_meal_links').select('*').eq('sale_id', saleId).maybeSingle();
+    if (!link) return;
+    const stillCredit = newMethod === 'credit meal';
+    const newAmt = stillCredit ? Math.abs(Number(newTotal) || 0) : 0;
+    const diff = newAmt - (Number(link.amount) || 0);
+    if (diff === 0) return;
+    const { data: acc } = await sb.from('credit_accounts').select('*').eq('id', link.credit_id).maybeSingle();
+    if (acc) {
+      const amount = Math.max(0, (acc.amount || 0) + diff);
+      const paid = acc.paid_amount || 0;
+      if (amount === 0 && paid === 0) {
+        await sbWrite('credit_accounts', 'delete', null, { eq: [['id', acc.id]] });
+      } else {
+        const status = paid >= amount ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
+        const note = (acc.items_text ? acc.items_text + ' | ' : '') +
+          '[Bill ' + (link.bill_no || '') + ' ' + (stillCredit ? 'changed' : 'removed') + ' by admin: ' + (diff > 0 ? '+' : '−') + 'Rs ' + Math.abs(diff) + ']';
+        await sbWrite('credit_accounts', 'update', { amount, status, items_text: note }, { eq: [['id', acc.id]] });
+      }
+    }
+    if (stillCredit) await sbWrite('credit_meal_links', 'update', { amount: newAmt }, { eq: [['sale_id', saleId]] });
+    else await sbWrite('credit_meal_links', 'delete', null, { eq: [['sale_id', saleId]] });
+    showToast('Credit account updated to match the bill change', 'success');
+    if (document.getElementById('view-credit').classList.contains('active')) renderCreditView();
+  } catch (e) {
+    showToast('⚠️ Bill changed, but credit account could not be synced — check Credit tab', 'error');
+    console.error('syncCreditForSale', e);
+  }
+}
+
+async function syncCreditForDay(branch, date) {
+  try {
+    const { data } = await sb.from('shift_transactions').select('id').eq('branch', branch).eq('date', date).eq('method', 'credit meal');
+    for (const r of (data || [])) await syncCreditForSale(r.id, null, 0);
+  } catch (e) { console.error('syncCreditForDay', e); }
+}
+
 async function recordCreditPayment(creditId, balanceDue) {
   if (currentStaffRole !== 'Admin') { showToast('Only Admin can record credit payments', 'error'); return; }
   const amtStr = prompt('Payment amount (Rs) — balance due: Rs ' + balanceDue + ':');
@@ -5663,6 +5722,94 @@ async function recordCreditPayment(creditId, balanceDue) {
   showToast('Payment recorded: Rs ' + amt + ' — ' + credit.customer_name, 'success');
   renderCreditView();
   if (document.getElementById('view-cash').classList.contains('active')) renderCashView();
+}
+
+// ── CREDIT MEAL → CREDIT (UDHAAR) SECTION ──
+async function pickCreditAccountForMeal(amount) {
+  let name = (currentOrder.customerName || '').trim();
+  let phone = (currentOrder.customerPhone || '').trim();
+  let open = [];
+  if (sb) {
+    try {
+      const { data } = await sb.from('credit_accounts').select('*')
+        .eq('branch', activeBranch).neq('status', 'paid').order('customer_name');
+      open = data || [];
+    } catch(e) {}
+  }
+  if (open.length) {
+    const shown = open.slice(0, 30);
+    const list = shown.map((c, i) =>
+      (i + 1) + ' = ' + c.customer_name + (c.phone ? ' (' + c.phone + ')' : '') +
+      ' — owes Rs ' + Math.max(0, c.amount - (c.paid_amount || 0))).join('\n');
+    const ans = prompt('Credit Meal — Rs ' + amount + '\n\nAdd to which credit account?\n\n' + list +
+      '\n\n0 = Create NEW account\n\nEnter number:');
+    if (ans === null) return null;
+    const n = parseInt(ans, 10);
+    if (n >= 1 && n <= shown.length) return { mode: 'existing', account: shown[n - 1] };
+    if (n !== 0) { showToast('Invalid choice', 'error'); return null; }
+  }
+  const newName = prompt('New credit account — name:', name);
+  if (newName === null || !newName.trim()) { showToast('Name required', 'error'); return null; }
+  const newPhone = prompt('Phone number (optional):', phone);
+  return { mode: 'new', name: newName.trim(), phone: (newPhone || '').trim() };
+}
+
+async function applyCreditMealPlan(plan, amount, itemsText, sale) {
+  const entry = new Date().toLocaleDateString('en-PK') + ': ' + itemsText + ' (Rs ' + amount + ')';
+  let res, creditId;
+  if (plan.mode === 'existing') {
+    const c = plan.account;
+    creditId = c.id;
+    res = await sbWrite('credit_accounts', 'update', {
+      amount: (c.amount || 0) + amount,
+      items_text: (c.items_text ? c.items_text + ' | ' : '') + entry,
+      status: (c.paid_amount || 0) > 0 ? 'partial' : 'unpaid'
+    }, { eq: [['id', c.id]] });
+  } else {
+    creditId = genId();
+    res = await sbWrite('credit_accounts', 'insert', [{
+      id: creditId, branch: activeBranch, customer_name: plan.name, phone: plan.phone,
+      items_text: entry, amount: amount, paid_amount: 0, status: 'unpaid',
+      issued_at: new Date().toISOString(), issued_by: currentStaff, due_date: null
+    }]);
+  }
+  if (res && res.error) {
+    showToast('⚠️ Sale saved, but credit account NOT updated — add Rs ' + amount + ' manually in Credit tab', 'error');
+    return;
+  }
+  if (sale && sale.id) {
+    await sbWrite('credit_meal_links', 'upsert',
+      [{ sale_id: sale.id, credit_id: creditId, branch: activeBranch, bill_no: sale.billNo || '', amount }],
+      { onConflict: 'sale_id' });
+  }
+  showToast('Rs ' + amount + ' added to credit — ' + (plan.mode === 'existing' ? plan.account.customer_name : plan.name), 'success');
+  if (document.getElementById('view-credit').classList.contains('active')) renderCreditView();
+}
+
+// old version, no longer used
+async function _oldApplyCreditMealPlan(plan, amount, itemsText) {
+  const entry = new Date().toLocaleDateString('en-PK') + ': ' + itemsText + ' (Rs ' + amount + ')';
+  let res;
+  if (plan.mode === 'existing') {
+    const c = plan.account;
+    res = await sbWrite('credit_accounts', 'update', {
+      amount: (c.amount || 0) + amount,
+      items_text: (c.items_text ? c.items_text + ' | ' : '') + entry,
+      status: (c.paid_amount || 0) > 0 ? 'partial' : 'unpaid'
+    }, { eq: [['id', c.id]] });
+  } else {
+    res = await sbWrite('credit_accounts', 'insert', [{
+      id: genId(), branch: activeBranch, customer_name: plan.name, phone: plan.phone,
+      items_text: entry, amount: amount, paid_amount: 0, status: 'unpaid',
+      issued_at: new Date().toISOString(), issued_by: currentStaff, due_date: null
+    }]);
+  }
+  if (res && res.error) {
+    showToast('⚠️ Sale saved, but credit account NOT updated — add Rs ' + amount + ' manually in Credit tab', 'error');
+    return;
+  }
+  showToast('Rs ' + amount + ' added to credit — ' + (plan.mode === 'existing' ? plan.account.customer_name : plan.name), 'success');
+  if (document.getElementById('view-credit').classList.contains('active')) renderCreditView();
 }
 
 async function addExpense() {
@@ -7978,6 +8125,7 @@ async function adminDeleteAllTransactions(date, branch) {
   const pin = prompt('Enter Admin PIN:');
   if (pin !== '7530' && pin !== '1234') { showToast('Wrong PIN', 'error'); return; }
   try {
+    await syncCreditForDay(branch, date);
     await restoreInventoryForDay(branch, date);          // ← add this line
     await sb.from('shift_transactions').delete().eq('branch', branch).eq('date', date);
     showToast('All transactions deleted ✅', 'success');
@@ -7990,6 +8138,7 @@ async function adminDeleteFullDay(date, branch) {
   const pin = prompt('Enter Admin PIN:');
   if (pin !== '7530' && pin !== '1234') { showToast('Wrong PIN', 'error'); return; }
   try {
+    await syncCreditForDay(branch, date);
     await restoreInventoryForDay(branch, date);          // ← add this line
     await Promise.all([
       sb.from('shift_reports').delete().eq('branch', branch).eq('date', date),
@@ -8248,6 +8397,7 @@ async function adminTxDelete() {
       .eq('date', _adminTxDate);
     if (_adminTxCurrent._dbId) delQuery = delQuery.eq('id', _adminTxCurrent._dbId);
     await delQuery;
+    await syncCreditForSale(_adminTxCurrent._dbId, null, 0);
 
     // If it's today, remove from memory too
     if (_adminTxIsToday) {
@@ -8310,6 +8460,7 @@ async function adminTxSave() {
       .eq('date', _adminTxDate);
     if (_adminTxCurrent._dbId) updQuery = updQuery.eq('id', _adminTxCurrent._dbId);
     await updQuery;
+    await syncCreditForSale(_adminTxCurrent._dbId, newMethod, newTotal);
 
     if (itemsForDB.length) {
       await deductInventoryForSale({ billNo: _adminTxCurrent.billNo, items: itemsForDB }, _adminTxDate);
