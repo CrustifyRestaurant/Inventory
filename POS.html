@@ -255,7 +255,6 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh
 /* ── CLOSING ── */
 #view-closing{flex-direction:column;overflow-y:auto;padding:18px;align-items:stretch;}
 #view-history{flex-direction:column;overflow-y:auto;padding:18px;align-items:stretch;}
-#view-credit{flex-direction:column;overflow-y:auto;padding:18px;align-items:stretch;}
 .closing-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;}
 .closing-date{font-family:'Outfit',sans-serif;font-size:12px;color:var(--text2);letter-spacing:1px;}
 .print-report-btn{padding:8px 18px;border-radius:8px;background:var(--surface2);color:var(--text);border:1px solid var(--border);font-family:'Outfit',sans-serif;font-size:12px;font-weight:700;cursor:pointer;text-transform:uppercase;letter-spacing:1px;}
@@ -962,7 +961,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh
         <div class="section-header">
         <div class="section-title-bar">💵 Cash Drawer</div>
         <div style="display:flex;gap:7px;">
-          <button class="refresh-btn" onclick="renderCashView()">↻ Refresh</button>
+          <button class="refresh-btn" onclick="loadCashForRange(document.getElementById('cash-date-from').value, document.getElementById('cash-date-to').value)">↻ Refresh</button>
           <button class="action-btn-sm" style="background:var(--surface2);color:var(--text2);border:1px solid var(--border);" onclick="addCashIn()">+ Cash In</button>
           <button class="action-btn-sm" style="background:rgba(192,57,43,0.15);color:var(--red);border:1px solid rgba(192,57,43,0.3);" onclick="addCashOut()">− Cash Out</button>
           <button class="action-btn-sm" id="cash-expense-btn" style="background:rgba(230,126,34,0.15);color:var(--orange);border:1px solid rgba(230,126,34,0.3);" onclick="addExpense()">🧾 Expense</button>
@@ -1258,11 +1257,11 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh
 <div class="modal-backdrop" id="admin-tx-modal">
   <div class="modal-box" style="max-width:540px;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-      <div class="modal-title">⚙️ Admin: Edit Transaction</div>
+      <div class="modal-title" id="atm-title">⚙️ Admin: Edit Transaction</div>
       <div style="font-size:12px;color:var(--text3);">Bill <span id="atm-bill-no" style="color:var(--orange);font-weight:700;"></span></div>
     </div>
     <div class="admin-tx-info" id="atm-info"></div>
-    <div class="admin-tx-section">
+    <div class="admin-tx-section" id="atm-items-section">
       <div class="admin-tx-label">Items</div>
       <div class="admin-items-editor" id="atm-items-editor"></div>
       <button class="admin-add-item-btn" onclick="adminTxAddItem()">+ Add Item</button>
@@ -1280,17 +1279,21 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh
       </div>
     </div>
     <div class="admin-tx-section">
-      <div class="admin-tx-label">Total Amount (Rs)</div>
+      <div class="admin-tx-label" id="atm-total-label">Total Amount (Rs)</div>
       <input type="number" id="atm-total-input"
         style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:10px 14px;color:var(--orange);font-family:'Outfit',sans-serif;font-size:20px;font-weight:700;outline:none;margin-bottom:6px;"
         oninput="adminTxUpdatePreview()">
-      <div style="background:rgba(230,126,34,0.1);border:1px solid rgba(230,126,34,0.3);border-radius:9px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+      <div id="atm-part-note" style="display:none;background:rgba(41,128,185,0.12);border:1px solid rgba(41,128,185,0.35);border-radius:9px;padding:10px 14px;margin-top:10px;font-size:13px;color:var(--text2);line-height:1.6;">
+        <span id="atm-part-text"></span>
+        <div style="margin-top:6px;"><button type="button" onclick="adminTxEditWholeBill()" style="background:none;border:none;color:var(--orange);font-family:'Outfit',sans-serif;font-size:12px;font-weight:700;cursor:pointer;padding:0;text-decoration:underline;">Edit the whole bill instead (items, total)</button></div>
+      </div>
+      <div id="atm-calc-row" style="background:rgba(230,126,34,0.1);border:1px solid rgba(230,126,34,0.3);border-radius:9px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
         <span style="font-size:13px;color:var(--text2);">Calculated from items:</span>
         <span id="atm-calc-total" style="font-size:16px;font-weight:800;color:var(--orange);">Rs 0</span>
       </div>
     </div>
     <div class="admin-action-btns">
-      <button class="admin-action-btn aab-delete" onclick="adminTxDelete()">🗑️ Delete</button>
+      <button class="admin-action-btn aab-delete" id="atm-delete-btn" onclick="adminTxDelete()">🗑️ Delete</button>
       <button class="admin-action-btn aab-cancel" onclick="closeModal('admin-tx-modal')">Cancel</button>
       <button class="admin-action-btn aab-save" onclick="adminTxSave()">✅ Save Changes</button>
     </div>
@@ -3252,15 +3255,12 @@ document.getElementById('collect-btn').style.display = 'block';
   updateActionButtonsState();
 }
 function updateActionButtonsState() {
-  const everSent = !!currentOrder.id || !!currentOrder.sentToKitchen;
-  const hasUnsentItems = (currentOrder.items || []).some(i => (i.addedAfterKOT || 0) > 0 && !i.returned);
-  currentOrder.needsKitchenUpdate = hasUnsentItems;
-  const ready = everSent && !hasUnsentItems;
+  const sentToKitchen = !!currentOrder.id || !!currentOrder.sentToKitchen;
   ['print-bill-btn', 'collect-btn', 'takeaway-pay-btn'].forEach(id => {
     const btn = document.getElementById(id);
     if (!btn) return;
-    btn.disabled = !ready;
-    btn.title = ready ? '' : (everSent ? 'New items added — send to kitchen again' : 'Send to kitchen first');
+    btn.disabled = !sentToKitchen;
+    btn.title = sentToKitchen ? '' : 'Send to kitchen first';
   });
 }
 
@@ -3583,7 +3583,6 @@ function addItemToOrder(item, price, qty=1, note='') {
     document.getElementById('pending-banner').classList.remove('show');
   }
   saveTableOrder(); renderOrderItems();
-  updateActionButtonsState();
   showToast(item.n + (wasSentAlready ? ' added — tap 🖨️ Kitchen to send it' : ' added'), wasSentAlready ? 'error' : 'success');
 }
 
@@ -3795,7 +3794,6 @@ function renderOrderItems() {
     list.appendChild(row);
   });
   renderOrderTotals();
-  updateActionButtonsState();
 }
 
 function changeItemQty(idx, d) {
@@ -3811,7 +3809,6 @@ function changeItemQty(idx, d) {
   }
   saveTableOrder(); renderOrderItems();
   if (wasSentAlready) {
-    updateActionButtonsState();
     showToast('⚠️ Added after KOT — tap 🖨️ Kitchen to send it', 'error');
   }
 }
@@ -4186,9 +4183,6 @@ let splitMode = 'items';
 
 function openSplitModal() {
   if (!currentOrder.items.length) { showToast('No items to split', 'error'); return; }
-  if (currentOrder.needsKitchenUpdate || currentOrder.items.some(i => (i.addedAfterKOT || 0) > 0 && !i.returned)) {
-    showToast('New items added — tap 🖨️ Kitchen first', 'error'); return;
-  }
   splitPeople = 2;
   splitItemMethod = 'cash';
   splitAmtMethod = 'cash';
@@ -4645,7 +4639,8 @@ function handOverTakeaway() {
   renderTableMap();
   showToast('Order handed over ✅', 'success');
 }
-function printTakeawaySlip(sale) {
+function printTakeawaySlip(sale, partIdx=-1) {
+  if (_printEachSplitSlip(sale, partIdx, function(i) { printTakeawaySlip(sale, i); })) return;
   const br = BRANCHES[activeBranch];
   const food = sale.items.reduce((s,i) => s + (i.returned ? 0 : i.price * i.qty), 0);
   const itemsText = sale.items.map(i => i.returned
@@ -4671,6 +4666,7 @@ function printTakeawaySlip(sale) {
           '<span>TOTAL:</span><span>Rs ' + sale.total + '</span>' +
         '</div>' +
         '<div style="font-size:11px;">Paid via: ' + sale.method.toUpperCase() + '</div>' +
+        _splitSlipBlock(sale, partIdx) +
       '</div>' +
       '<div style="margin-top:8px;font-size:11px;font-weight:bold;border:2px dashed #000;padding:5px;">Please keep this slip — show when collecting order</div>' +
     '</div>';
@@ -4845,12 +4841,6 @@ async function completePayment() {
       if (c + k < grand) { showToast('Total paid is less than bill amount', 'error'); throw new Error('validation'); }
     }
  
-    let creditPlan = null;
-    if (payMethod === 'credit meal') {
-      creditPlan = await pickCreditAccountForMeal(grand);
-      if (!creditPlan) { showToast('Credit account not chosen — payment cancelled', 'error'); throw new Error('validation'); }
-    }
-
     const pct      = currentOrder.type === 'Dine-In' ? getSCPct() : 0;
     const scOn     = currentOrder.type === 'Dine-In' ? scEnabled : false;
     const discAmt  = parseFloat(document.getElementById('disc-amount').value) || 0;
@@ -4919,9 +4909,6 @@ async function completePayment() {
     saveCustomerRecord();
 
     _paidIdsCacheTime = 0;
-    if (creditPlan) {
-      await applyCreditMealPlan(creditPlan, grand, sale.items.map(i => i.qty + 'x ' + i.name).join(', '), sale);
-    }
     const cashPart = (payMethod === 'cash' || payMethod === 'credit meal') ? grand : payMethod === 'split' ? sale.splitCash : 0;
     cashInHand += cashPart;
     salesTotal  += grand;
@@ -5141,7 +5128,52 @@ async function printKitchenTicket() {
   
 }
 
-function printReceipt(sale, isSplit=false) {
+// ══════════════════════════════════
+// SPLIT PAYMENT SLIPS  (cash + card)
+// Prints "SLIP 1 OF 2" (cash) and "SLIP 2 OF 2" (card); every slip also lists both amounts.
+// ══════════════════════════════════
+// The non-cash half of a split bill is "card" unless split_card_method says otherwise (bank / jazzcash / foodpanda).
+function _splitOtherMethod(o) {
+  return String((o && (o.splitCardMethod || o.split_card_method)) || 'card').toLowerCase();
+}
+function _pmLabel(m) {
+  return ({ cash:'CASH', card:'CARD', bank:'BANK', jazzcash:'JAZZCASH', foodpanda:'FOODPANDA' })[m] || String(m || '').toUpperCase();
+}
+function _splitParts(sale) {
+  if (!sale || sale.method !== 'split') return null;
+  const cash = Number(sale.splitCash) || 0, card = Number(sale.splitCard) || 0;
+  const om = _splitOtherMethod(sale);
+  const parts = [];
+  if (cash > 0) parts.push({ key: 'cash',  method: 'cash', label: 'CASH', amount: cash });
+  if (card > 0) parts.push({ key: 'other', method: om,     label: _pmLabel(om), amount: card });
+  return parts.length ? parts : null;
+}
+function _splitSlipBlock(sale, partIdx) {
+  const parts = _splitParts(sale);
+  if (!parts) return '';
+  const idx = (partIdx === undefined || partIdx === null) ? -1 : partIdx;
+  const head = (idx >= 0 && parts.length > 1)
+    ? '<div style="text-align:center;font-weight:900;font-size:15px;background:#000;color:#fff;padding:5px 4px;margin-bottom:6px;letter-spacing:1px;">SLIP ' + (idx + 1) + ' OF ' + parts.length + ' — ' + parts[idx].label + ' Rs ' + parts[idx].amount + '</div>'
+    : '';
+  const rows = parts.map(function(p) {
+    return '<div style="display:flex;justify-content:space-between;"><span>' + p.label + '</span><span>Rs ' + p.amount + '</span></div>';
+  }).join('');
+  const sum = parts.reduce(function(t, p) { return t + p.amount; }, 0);
+  return '<div style="border:2px solid #000;padding:6px 8px;margin:8px 0;font-size:13px;font-weight:800;color:#000;line-height:1.7;">' + head +
+    '<div style="font-size:11px;text-align:center;letter-spacing:1px;margin-bottom:3px;">SPLIT PAYMENT</div>' + rows +
+    '<div style="display:flex;justify-content:space-between;border-top:1px solid #000;margin-top:3px;padding-top:3px;"><span>PAID</span><span>Rs ' + sum + '</span></div></div>';
+}
+// Run printFn once per payment part (about 1.5 s apart). Returns true when it took over.
+function _printEachSplitSlip(sale, partIdx, printFn) {
+  if (partIdx >= 0) return false;
+  const parts = _splitParts(sale);
+  if (!parts || parts.length < 2) return false;
+  parts.forEach(function(p, i) { setTimeout(function() { printFn(i); }, i * 1500); });
+  return true;
+}
+
+function printReceipt(sale, isSplit=false, partIdx=-1) {
+  if (_printEachSplitSlip(sale, partIdx, function(i) { printReceipt(sale, isSplit, i); })) return;
   const br = BRANCHES[activeBranch];
   const food = sale.items.reduce((s,i) => s + (i.returned ? 0 : i.price * i.qty), 0);
   const itemsHTML = sale.items.map(i => i.returned ? `
@@ -5207,7 +5239,7 @@ function printReceipt(sale, isSplit=false) {
       </div>
 
       <div style="font-size:13px;font-weight:700;line-height:1.9;">
-        ${sale.method==='split' ? `<div style="display:flex;justify-content:space-between;"><span>Cash</span><span>Rs ${sale.splitCash}</span></div><div style="display:flex;justify-content:space-between;"><span>Card</span><span>Rs ${sale.splitCard}</span></div>` : ''}
+        ${_splitSlipBlock(sale, partIdx)}
         <div style="display:flex;justify-content:space-between;"><span>Paid via</span><span>${methodLabel}</span></div>
         ${sale.method==='cash' && sale.cashReceived ? `<div style="display:flex;justify-content:space-between;"><span>Cash Received</span><span>Rs ${sale.cashReceived}</span></div>` : ''}
         ${sale.method==='cash' && sale.cashReceived ? `<div style="display:flex;justify-content:space-between;"><span>Change Returned</span><span>Rs ${Math.max(0, sale.cashReceived - sale.total)}</span></div>` : ''}
@@ -5633,46 +5665,6 @@ async function renderCreditView() {
   }).join('');
 }
 
-// Keeps the Credit tab in step when admin deletes / edits a Credit Meal bill
-async function syncCreditForSale(saleId, newMethod, newTotal) {
-  if (!sb || !saleId) return;
-  try {
-    const { data: link } = await sb.from('credit_meal_links').select('*').eq('sale_id', saleId).maybeSingle();
-    if (!link) return;
-    const stillCredit = newMethod === 'credit meal';
-    const newAmt = stillCredit ? Math.abs(Number(newTotal) || 0) : 0;
-    const diff = newAmt - (Number(link.amount) || 0);
-    if (diff === 0) return;
-    const { data: acc } = await sb.from('credit_accounts').select('*').eq('id', link.credit_id).maybeSingle();
-    if (acc) {
-      const amount = Math.max(0, (acc.amount || 0) + diff);
-      const paid = acc.paid_amount || 0;
-      if (amount === 0 && paid === 0) {
-        await sbWrite('credit_accounts', 'delete', null, { eq: [['id', acc.id]] });
-      } else {
-        const status = paid >= amount ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
-        const note = (acc.items_text ? acc.items_text + ' | ' : '') +
-          '[Bill ' + (link.bill_no || '') + ' ' + (stillCredit ? 'changed' : 'removed') + ' by admin: ' + (diff > 0 ? '+' : '−') + 'Rs ' + Math.abs(diff) + ']';
-        await sbWrite('credit_accounts', 'update', { amount, status, items_text: note }, { eq: [['id', acc.id]] });
-      }
-    }
-    if (stillCredit) await sbWrite('credit_meal_links', 'update', { amount: newAmt }, { eq: [['sale_id', saleId]] });
-    else await sbWrite('credit_meal_links', 'delete', null, { eq: [['sale_id', saleId]] });
-    showToast('Credit account updated to match the bill change', 'success');
-    if (document.getElementById('view-credit').classList.contains('active')) renderCreditView();
-  } catch (e) {
-    showToast('⚠️ Bill changed, but credit account could not be synced — check Credit tab', 'error');
-    console.error('syncCreditForSale', e);
-  }
-}
-
-async function syncCreditForDay(branch, date) {
-  try {
-    const { data } = await sb.from('shift_transactions').select('id').eq('branch', branch).eq('date', date).eq('method', 'credit meal');
-    for (const r of (data || [])) await syncCreditForSale(r.id, null, 0);
-  } catch (e) { console.error('syncCreditForDay', e); }
-}
-
 async function recordCreditPayment(creditId, balanceDue) {
   if (currentStaffRole !== 'Admin') { showToast('Only Admin can record credit payments', 'error'); return; }
   const amtStr = prompt('Payment amount (Rs) — balance due: Rs ' + balanceDue + ':');
@@ -5722,94 +5714,6 @@ async function recordCreditPayment(creditId, balanceDue) {
   showToast('Payment recorded: Rs ' + amt + ' — ' + credit.customer_name, 'success');
   renderCreditView();
   if (document.getElementById('view-cash').classList.contains('active')) renderCashView();
-}
-
-// ── CREDIT MEAL → CREDIT (UDHAAR) SECTION ──
-async function pickCreditAccountForMeal(amount) {
-  let name = (currentOrder.customerName || '').trim();
-  let phone = (currentOrder.customerPhone || '').trim();
-  let open = [];
-  if (sb) {
-    try {
-      const { data } = await sb.from('credit_accounts').select('*')
-        .eq('branch', activeBranch).neq('status', 'paid').order('customer_name');
-      open = data || [];
-    } catch(e) {}
-  }
-  if (open.length) {
-    const shown = open.slice(0, 30);
-    const list = shown.map((c, i) =>
-      (i + 1) + ' = ' + c.customer_name + (c.phone ? ' (' + c.phone + ')' : '') +
-      ' — owes Rs ' + Math.max(0, c.amount - (c.paid_amount || 0))).join('\n');
-    const ans = prompt('Credit Meal — Rs ' + amount + '\n\nAdd to which credit account?\n\n' + list +
-      '\n\n0 = Create NEW account\n\nEnter number:');
-    if (ans === null) return null;
-    const n = parseInt(ans, 10);
-    if (n >= 1 && n <= shown.length) return { mode: 'existing', account: shown[n - 1] };
-    if (n !== 0) { showToast('Invalid choice', 'error'); return null; }
-  }
-  const newName = prompt('New credit account — name:', name);
-  if (newName === null || !newName.trim()) { showToast('Name required', 'error'); return null; }
-  const newPhone = prompt('Phone number (optional):', phone);
-  return { mode: 'new', name: newName.trim(), phone: (newPhone || '').trim() };
-}
-
-async function applyCreditMealPlan(plan, amount, itemsText, sale) {
-  const entry = new Date().toLocaleDateString('en-PK') + ': ' + itemsText + ' (Rs ' + amount + ')';
-  let res, creditId;
-  if (plan.mode === 'existing') {
-    const c = plan.account;
-    creditId = c.id;
-    res = await sbWrite('credit_accounts', 'update', {
-      amount: (c.amount || 0) + amount,
-      items_text: (c.items_text ? c.items_text + ' | ' : '') + entry,
-      status: (c.paid_amount || 0) > 0 ? 'partial' : 'unpaid'
-    }, { eq: [['id', c.id]] });
-  } else {
-    creditId = genId();
-    res = await sbWrite('credit_accounts', 'insert', [{
-      id: creditId, branch: activeBranch, customer_name: plan.name, phone: plan.phone,
-      items_text: entry, amount: amount, paid_amount: 0, status: 'unpaid',
-      issued_at: new Date().toISOString(), issued_by: currentStaff, due_date: null
-    }]);
-  }
-  if (res && res.error) {
-    showToast('⚠️ Sale saved, but credit account NOT updated — add Rs ' + amount + ' manually in Credit tab', 'error');
-    return;
-  }
-  if (sale && sale.id) {
-    await sbWrite('credit_meal_links', 'upsert',
-      [{ sale_id: sale.id, credit_id: creditId, branch: activeBranch, bill_no: sale.billNo || '', amount }],
-      { onConflict: 'sale_id' });
-  }
-  showToast('Rs ' + amount + ' added to credit — ' + (plan.mode === 'existing' ? plan.account.customer_name : plan.name), 'success');
-  if (document.getElementById('view-credit').classList.contains('active')) renderCreditView();
-}
-
-// old version, no longer used
-async function _oldApplyCreditMealPlan(plan, amount, itemsText) {
-  const entry = new Date().toLocaleDateString('en-PK') + ': ' + itemsText + ' (Rs ' + amount + ')';
-  let res;
-  if (plan.mode === 'existing') {
-    const c = plan.account;
-    res = await sbWrite('credit_accounts', 'update', {
-      amount: (c.amount || 0) + amount,
-      items_text: (c.items_text ? c.items_text + ' | ' : '') + entry,
-      status: (c.paid_amount || 0) > 0 ? 'partial' : 'unpaid'
-    }, { eq: [['id', c.id]] });
-  } else {
-    res = await sbWrite('credit_accounts', 'insert', [{
-      id: genId(), branch: activeBranch, customer_name: plan.name, phone: plan.phone,
-      items_text: entry, amount: amount, paid_amount: 0, status: 'unpaid',
-      issued_at: new Date().toISOString(), issued_by: currentStaff, due_date: null
-    }]);
-  }
-  if (res && res.error) {
-    showToast('⚠️ Sale saved, but credit account NOT updated — add Rs ' + amount + ' manually in Credit tab', 'error');
-    return;
-  }
-  showToast('Rs ' + amount + ' added to credit — ' + (plan.mode === 'existing' ? plan.account.customer_name : plan.name), 'success');
-  if (document.getElementById('view-credit').classList.contains('active')) renderCreditView();
 }
 
 async function addExpense() {
@@ -6022,7 +5926,8 @@ function sumByMethod(list) {
     const m = String(o.method || '').toLowerCase(), amt = Number(o.total) || 0;
     if (m === 'split') {
       t.cash += Number(o.split_cash ?? o.splitCash) || 0;
-      t.card += Number(o.split_card ?? o.splitCard) || 0;
+      const _sk = String(o.split_card_method || o.splitCardMethod || 'card').toLowerCase().replace(' ', '');
+      t[(_sk in t && _sk !== 'cash') ? _sk : 'card'] += Number(o.split_card ?? o.splitCard) || 0;
     } else { const k = m.replace(' ', ''); if (k in t) t[k] += amt; }
   });
   return t;
@@ -6123,7 +6028,21 @@ function buildSummaryHTML(list, opening) {
 
   return s1 + s2 + s3 + s4;
 }
+let _cashReloadTimer = null;
 function renderCashView(txList, openingBal, isRange) {
+  // Called with no data (Refresh, new sale, live update, cash in/out, opening balance...).
+  // Local completedOrders only holds part of the range, so reload the SELECTED range from the
+  // server instead — otherwise the screen drops to partial numbers until you press Load Range.
+  if (txList === undefined && document.getElementById('view-cash')?.classList.contains('active')) {
+    clearTimeout(_cashReloadTimer);
+    _cashReloadTimer = setTimeout(function() {
+      loadCashForRange(
+        _cashViewFrom || document.getElementById('cash-date-from')?.value,
+        _cashViewTo || document.getElementById('cash-date-to')?.value,
+        true);
+    }, 250);
+    return;
+  }
   const orders = txList || completedOrders;
   const opening = openingBal !== undefined ? openingBal : openingBalance;
   const cashSales = orders.filter(o=>o.method==='cash').reduce((s,o)=>s+o.total,0);
@@ -6154,7 +6073,20 @@ const billsCount = orders.filter(o=>!['cash-in','cash-out','void','return','expe
   _ce.className = 'sum-wrap';
   _ce.innerHTML = buildSummaryHTML(orders, opening);
 
-  document.getElementById('tx-tbody').innerHTML = orders.slice().reverse().map(o => `
+  // Split-payment bills show as two rows here: one for the cash part, one for the card part.
+  const _txRows = [];
+  orders.slice().reverse().forEach(function(o) {
+    const parts = _splitParts(o);
+    if (parts) {
+      parts.forEach(function(pt, i) {
+        _txRows.push({ o: o, method: pt.method, amount: pt.amount, partKey: parts.length > 1 ? pt.key : '',
+          part: parts.length > 1 ? ' <span style="color:var(--text3);font-size:10px;font-weight:600;">split ' + (i + 1) + '/' + parts.length + '</span>' : '' });
+      });
+    } else {
+      _txRows.push({ o: o, method: o.method, amount: Math.abs(o.total), partKey: '', part: '' });
+    }
+  });
+  document.getElementById('tx-tbody').innerHTML = _txRows.map(function(r) { const o = r.o; return `
     <tr>
       <td style="font-family:'Outfit',sans-serif;font-weight:700;color:var(--orange);">${o.billNo||'—'}</td>
       <td>${new Date(o.time).toLocaleTimeString('en-PK',{hour:'2-digit',minute:'2-digit',hour12:true})}</td>
@@ -6171,18 +6103,18 @@ const billsCount = orders.filter(o=>!['cash-in','cash-out','void','return','expe
   const m = raw.match(/\[Rider:\s*([^\]]+)\]/);
   return m ? '🏍️ ' + m[1].trim() : '—';
 })()}</td>
-<td><span class="tx-type ${['cash-out','expense','discarded','deleted-delivery','item-void'].includes(o.method)?'tx-void':'tx-sale'}">${o.method}</span></td>
-      <td style="text-align:right;font-weight:700;color:${o.total<0?'var(--red)':'var(--green)'};">Rs ${Math.abs(o.total)}</td>
+<td><span class="tx-type ${['cash-out','expense','discarded','deleted-delivery','item-void'].includes(o.method)?'tx-void':'tx-sale'}">${r.method}</span>${r.part}</td>
+      <td style="text-align:right;font-weight:700;color:${o.total<0?'var(--red)':'var(--green)'};">Rs ${r.amount}</td>
       <td style="text-align:center;">
         <div style="display:flex;gap:3px;justify-content:center;">
         ${o.billNo && !/^(CI|CO|VOID|RTN|ADJ|DISC|DELDEL|EXP|CRPAY)(-X|$)/.test(o.billNo) && !o.billNo.startsWith('SPL') ? 
           `<button onclick="reprintReceipt('${o.billNo}')" style="padding:2px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);font-size:11px;cursor:pointer;" title="Reprint">🖨️</button>` : 
           '<span style="color:var(--text3);font-size:11px;"></span>'}
-        ${currentStaffRole === 'Admin' && o.billNo && o.billNo !== 'CI' && o.billNo !== 'CO' ? `<button onclick="openAdminTxModal('${o.billNo}',true,'${o.date || todayKey()}','${activeBranch}','${o.id || ''}')" style="padding:2px 8px;border-radius:4px;border:1px solid rgba(142,68,173,0.4);background:rgba(142,68,173,0.1);color:#bb77ff;font-size:11px;cursor:pointer;" title="Admin Edit">⚙️</button>` : ''}
+        ${currentStaffRole === 'Admin' && o.billNo && o.billNo !== 'CI' && o.billNo !== 'CO' ? `<button onclick="openAdminTxModal('${o.billNo}',true,'${o.date || todayKey()}','${activeBranch}','${o.id || ''}','${r.partKey || ''}')" style="padding:2px 8px;border-radius:4px;border:1px solid rgba(142,68,173,0.4);background:rgba(142,68,173,0.1);color:#bb77ff;font-size:11px;cursor:pointer;" title="Admin Edit">⚙️</button>` : ''}
         </div>
       </td>
     </tr>
-  `).join('') || '<tr><td colspan="7" style="text-align:center;padding:18px;color:var(--text3);">No transactions yet</td></tr>';
+  `; }).join('') || '<tr><td colspan="7" style="text-align:center;padding:18px;color:var(--text3);">No transactions yet</td></tr>';
 }
 
 // ══════════════════════════════════
@@ -6193,13 +6125,14 @@ let _cashViewOpening = 0;
 let _cashViewFrom = '';
 let _cashViewTo = '';
 
-async function loadCashForRange(fromVal, toVal) {
+async function loadCashForRange(fromVal, toVal, quiet) {
   if (!fromVal) fromVal = todayKey() + 'T00:00';
   if (!toVal) toVal = todayKey() + 'T23:59';
   const fromDate = fromVal.slice(0,10);
   await loadRiderPayout(fromVal, toVal);
-  let txs = [];
-  try { txs = await _xcFetchAll(_dtLocalToISO(fromVal), _dtLocalToISO(toVal)); } catch(e) { txs = []; }
+  let txs = [], _fetchFailed = false;
+  try { txs = await _xcFetchAll(_dtLocalToISO(fromVal), _dtLocalToISO(toVal)); } catch(e) { txs = []; _fetchFailed = true; }
+  if (quiet && _fetchFailed) return; // automatic reload failed (offline?) — keep what is on screen
 
   const mapped = txs.map(t => ({
     id: t.id, date: t.date,
@@ -6208,7 +6141,7 @@ async function loadCashForRange(fromVal, toVal) {
     total: t.total, method: t.method, time: new Date(t.created_at),
     staff: t.staff, deliveryAddress: t.delivery_address || '',
     deliveryCharge: t.delivery_charge || 0,
-    splitCash: t.split_cash || 0, splitCard: t.split_card || 0,
+    splitCash: t.split_cash || 0, splitCard: t.split_card || 0, splitCardMethod: t.split_card_method || '',
     subtotal: t.subtotal || 0, sc: t.sc || 0, disc: t.discount || 0,
     kitchenOrderId: t.kitchen_order_id || null
   }));
@@ -6226,7 +6159,7 @@ async function loadCashForRange(fromVal, toVal) {
 
   const isToday = fromDate === todayKey() && toVal.slice(0,10) === todayKey();
   renderCashView(mapped, opening, !isToday);
-  showToast('Cash drawer loaded for selected range ✅', 'success');
+  if (!quiet) showToast('Cash drawer loaded for selected range ✅', 'success');
 }
 
 async function printCashDrawerReport() {
@@ -6747,7 +6680,7 @@ async function exportClosingExcel() {
   txs.forEach(t => {
     const time = new Date(t.created_at).toLocaleTimeString('en-PK', { hour:'2-digit', minute:'2-digit', hour12:true });
     const clean = str => (str||'—').toString().replace(/,/g,';').replace(/\n/g,' | ').trim();
-    lines.push(`${t.bill_no||'—'},${t.date||'—'},${time},${t.type||'—'},${clean(t.table_loc)},${clean(t.items_text)},${t.method||'—'},${t.sc||0},${t.discount||0},${Math.abs(t.total)},${t.staff||'—'}`);
+    lines.push(`${t.bill_no||'—'},${t.date||'—'},${time},${t.type||'—'},${clean(t.table_loc)},${clean(t.items_text)},${t.method==='split' ? 'split (cash '+(t.split_cash||0)+' + '+(t.split_card_method||'card')+' '+(t.split_card||0)+')' : (t.method||'—')},${t.sc||0},${t.discount||0},${Math.abs(t.total)},${t.staff||'—'}`);
   });
   lines.push('');
 
@@ -6883,7 +6816,7 @@ async function loadTodaySales() {
 // ══════════════════════════════════
 // TOAST
 // ══════════════════════════════════
-async function reprintReceipt(billNo) {
+async function reprintReceipt(billNo, partIdx=-1) {
   // ✅ FIX 3: Reprint any past bill from memory or Supabase
   let sale = completedOrders.find(o => o.billNo === billNo);
   if (!sale && sb) {
@@ -6900,11 +6833,12 @@ async function reprintReceipt(billNo) {
           customerName:t.customer_name||'', customerPhone:t.customer_phone||'',
           deliveryAddress:t.delivery_address||'', deliveryCharge:t.delivery_charge||0,
           sc:t.sc||0, scPct:t.sc_pct||7, disc:t.discount||0,
-          cashReceived:t.cash_received||0, splitCash:t.split_cash||0, splitCard:t.split_card||0 };
+          cashReceived:t.cash_received||0, splitCash:t.split_cash||0, splitCard:t.split_card||0, splitCardMethod:t.split_card_method||'' };
       }
     } catch(e) { showToast('Could not fetch bill', 'error'); return; }
   }
   if (!sale) { showToast('Bill #'+billNo+' not found', 'error'); return; }
+  if (_printEachSplitSlip(sale, partIdx, function(i) { reprintReceipt(billNo, i); })) { showToast('Reprinting bill #'+billNo+' — 2 slips 🖨️','success'); return; }
   if ((!sale.items||!sale.items.length) && sale.itemsText) {
     sale.items = sale.itemsText.split(',').map(s => {
       const m = s.trim().match(/^(\d+)x\s+(.+)/);
@@ -6950,6 +6884,7 @@ async function reprintReceipt(billNo) {
           <span>TOTAL:</span><span>Rs ${sale.total}</span>
         </div>
         <div style="font-size:11px;margin-top:2px;">Paid via: ${methodLabel}</div>
+        ${_splitSlipBlock(sale, partIdx)}
       </div>
       <div style="border-top:1px dashed #000;margin-top:6px;padding-top:5px;text-align:center;font-size:10px;">
         Thank you for dining with us! 🙏<br>crustify.pk
@@ -8125,7 +8060,6 @@ async function adminDeleteAllTransactions(date, branch) {
   const pin = prompt('Enter Admin PIN:');
   if (pin !== '7530' && pin !== '1234') { showToast('Wrong PIN', 'error'); return; }
   try {
-    await syncCreditForDay(branch, date);
     await restoreInventoryForDay(branch, date);          // ← add this line
     await sb.from('shift_transactions').delete().eq('branch', branch).eq('date', date);
     showToast('All transactions deleted ✅', 'success');
@@ -8138,7 +8072,6 @@ async function adminDeleteFullDay(date, branch) {
   const pin = prompt('Enter Admin PIN:');
   if (pin !== '7530' && pin !== '1234') { showToast('Wrong PIN', 'error'); return; }
   try {
-    await syncCreditForDay(branch, date);
     await restoreInventoryForDay(branch, date);          // ← add this line
     await Promise.all([
       sb.from('shift_reports').delete().eq('branch', branch).eq('date', date),
@@ -8212,8 +8145,10 @@ function _recalcAllTotals() {
 
 // Open the admin edit modal for a transaction
 // tx = the completedOrders object (today) or a row object from history DB
-function openAdminTxModal(billNo, isToday, dateStr, branchStr, txId) {
+let _adminTxPart = null; // 'cash' | 'other' while editing ONE half of a split bill
+function openAdminTxModal(billNo, isToday, dateStr, branchStr, txId, partKey) {
   if (currentStaffRole !== 'Admin') { showToast('Admin only', 'error'); return; }
+  _adminTxPart = partKey || null;
   _adminTxDate    = dateStr || todayKey();
   _adminTxIsToday = isToday && _adminTxDate === todayKey();
   _adminTxBranch  = branchStr || activeBranch;
@@ -8265,7 +8200,7 @@ async function _fetchAndOpenAdminTxModal(billNo) {
       total: t.total, method: t.method, time: new Date(t.created_at),
       staff: t.staff, customerName: t.customer_name || '',
       sc: t.sc || 0, disc: t.discount || 0, deliveryCharge: t.delivery_charge || 0,
-      splitCash: t.split_cash || 0, splitCard: t.split_card || 0,
+      splitCash: t.split_cash || 0, splitCard: t.split_card || 0, splitCardMethod: t.split_card_method || '',
       _dbId: t.id
     };
     // Parse items from itemsText
@@ -8308,9 +8243,106 @@ function _openAdminTxModalWithData(tx) {
 
   // Render items editor
   _renderAdminItemsEditor();
+  _applyAdminTxPartMode(tx);
   adminTxUpdatePreview();
 
   document.getElementById('admin-tx-modal').classList.add('open');
+}
+
+// ── Split bill: edit ONE half (amount + payment method) ──
+function _applyAdminTxPartMode(tx) {
+  const parts = (_adminTxPart && tx.method === 'split') ? _splitParts(tx) : null;
+  const on = !!(parts && parts.length > 1 && parts.some(p => p.key === _adminTxPart));
+  if (!on) _adminTxPart = null;
+  const show = (id, v) => { const el = document.getElementById(id); if (el) el.style.display = v ? '' : 'none'; };
+  show('atm-items-section', !on);
+  show('atm-calc-row', !on);
+  show('atm-part-note', on);
+  show('atm-pm-split', !on);
+  show('atm-pm-creditmeal', !on);
+  show('atm-delete-btn', !on);   // deleting from a part editor would remove the whole bill
+  document.getElementById('atm-total-label').textContent = on ? 'Amount of this part (Rs)' : 'Total Amount (Rs)';
+  if (on) {
+    const mine = parts.find(p => p.key === _adminTxPart);
+    document.getElementById('atm-title').textContent = '⚙️ Edit split part — ' + mine.label;
+    document.getElementById('atm-total-input').value = mine.amount;
+    adminTxSelectMethod(mine.method);
+    _adminTxPartNoteUpdate();
+  } else {
+    document.getElementById('atm-title').textContent = '⚙️ Admin: Edit Transaction';
+  }
+}
+function _adminTxPartNoteUpdate() {
+  const parts = _splitParts(_adminTxCurrent);
+  if (!_adminTxPart || !parts) return;
+  const other = parts.find(p => p.key !== _adminTxPart);
+  const total = Math.abs(Number(_adminTxCurrent.total) || 0);
+  const amt = parseFloat(document.getElementById('atm-total-input').value) || 0;
+  const rest = Math.max(0, Math.round((total - amt) * 100) / 100);
+  document.getElementById('atm-part-text').innerHTML =
+    'Whole bill: <b>Rs ' + total + '</b> (' + parts.map(p => p.label + ' Rs ' + p.amount).join(' + ') + ')<br>' +
+    'After saving, the other part (' + other.label + ') will be <b>Rs ' + rest + '</b>.';
+}
+function adminTxEditWholeBill() {
+  _adminTxPart = null;
+  _openAdminTxModalWithData(_adminTxCurrent);
+}
+async function adminTxSavePart() {
+  const tx = _adminTxCurrent;
+  const parts = _splitParts(tx);
+  if (!parts || parts.length < 2) { showToast('Split details not found', 'error'); return; }
+  const total = Math.abs(Number(tx.total) || 0);
+  const other = parts.find(p => p.key !== _adminTxPart);
+  const amt = Math.round((parseFloat(document.getElementById('atm-total-input').value) || 0) * 100) / 100;
+  if (amt < 0 || amt > total) { showToast('Amount must be between 0 and Rs ' + total, 'error'); return; }
+  const rest = Math.round((total - amt) * 100) / 100;
+
+  const list = [{ method: _adminTxMethod, amount: amt }, { method: other.method, amount: rest }].filter(x => x.amount > 0);
+  let newMethod, splitCash = 0, splitCard = 0, sub = null;
+  if (list.length === 1 || list[0].method === list[1].method) {
+    newMethod = list[0].method;                 // both halves the same → plain single-method bill
+  } else {
+    const cashP = list.find(x => x.method === 'cash');
+    const digP  = list.find(x => x.method !== 'cash');
+    if (!cashP) { showToast('A split bill can have one cash part plus one other method (card, bank, JazzCash, FoodPanda).', 'error'); return; }
+    newMethod = 'split'; splitCash = cashP.amount; splitCard = digP.amount;
+    sub = digP.method !== 'card' ? digP.method : null;
+  }
+
+  const payload = { method: newMethod, split_cash: splitCash, split_card: splitCard };
+  if (sub) payload.split_card_method = sub;
+  else if (tx.splitCardMethod) payload.split_card_method = null;   // column exists already, so clearing is safe
+
+  try {
+    let q = sb.from('shift_transactions').update(payload)
+      .eq('branch', _adminTxBranch).eq('bill_no', tx.billNo).eq('date', _adminTxDate);
+    if (tx._dbId) q = q.eq('id', tx._dbId);
+    const res = await q;
+    if (res && res.error) {
+      const msg = String(res.error.message || '');
+      if (/split_card_method/i.test(msg)) {
+        showToast('Database needs one new column first. In Supabase → SQL Editor run: alter table shift_transactions add column if not exists split_card_method text;', 'error');
+      } else { showToast('Save failed: ' + msg, 'error'); }
+      return;
+    }
+    if (_adminTxIsToday) {
+      const idx = tx._dbId ? completedOrders.findIndex(o => o.id === tx._dbId)
+                           : completedOrders.findIndex(o => o.billNo === tx.billNo);
+      if (idx > -1) {
+        completedOrders[idx].method = newMethod;
+        completedOrders[idx].splitCash = splitCash;
+        completedOrders[idx].splitCard = splitCard;
+        completedOrders[idx].splitCardMethod = sub || '';
+      }
+      _recalcAllTotals();
+    }
+    closeModal('admin-tx-modal');
+    if (document.getElementById('view-cash').classList.contains('active')) loadCashForRange(_cashViewFrom, _cashViewTo, true);
+    showToast('Split part updated ✅', 'success');
+  } catch(e) {
+    showToast('Save failed', 'error');
+    console.error(e);
+  }
 }
 
 function _renderAdminItemsEditor() {
@@ -8372,6 +8404,7 @@ function adminTxSelectMethod(m) {
 }
 
 function adminTxUpdatePreview() {
+  if (_adminTxPart) { _adminTxPartNoteUpdate(); return; }   // editing one half of a split: don't auto-fill from items
   const items = _adminTxCurrent.items || [];
   const calcTotal = items.reduce((s,i) => s + (i.price||0) * (i.qty||1), 0);
   document.getElementById('atm-calc-total').textContent = 'Rs ' + calcTotal;
@@ -8397,7 +8430,6 @@ async function adminTxDelete() {
       .eq('date', _adminTxDate);
     if (_adminTxCurrent._dbId) delQuery = delQuery.eq('id', _adminTxCurrent._dbId);
     await delQuery;
-    await syncCreditForSale(_adminTxCurrent._dbId, null, 0);
 
     // If it's today, remove from memory too
     if (_adminTxIsToday) {
@@ -8425,6 +8457,7 @@ async function adminTxDelete() {
 
 async function adminTxSave() {
   if (!_adminTxCurrent) return;
+  if (_adminTxPart) return adminTxSavePart();
 
   const newTotal = parseFloat(document.getElementById('atm-total-input').value) || 0;
   const newMethod = _adminTxMethod;
@@ -8447,6 +8480,18 @@ async function adminTxSave() {
     subtotal: newItems.length ? newItems.reduce((s,i) => s + (i.price||0)*(i.qty||1), 0) : undefined,
   };
 
+  // Split amounts must be saved too (they were only updated on screen before)
+  let _sc = 0, _sd = 0;
+  if (newMethod === 'split') {
+    const wasSplit = _adminTxCurrent.method === 'split' && ((_adminTxCurrent.splitCash || 0) + (_adminTxCurrent.splitCard || 0)) > 0;
+    if (wasSplit) { _sc = Math.min(Number(_adminTxCurrent.splitCash) || 0, newTotal); _sd = Math.round((newTotal - _sc) * 100) / 100; }
+    else { _sc = Math.round(newTotal / 2); _sd = newTotal - _sc; }
+  } else if (_adminTxCurrent.splitCardMethod) {
+    updatePayload.split_card_method = null;
+  }
+  updatePayload.split_cash = _sc;
+  updatePayload.split_card = _sd;
+
   // Remove undefined keys
   Object.keys(updatePayload).forEach(k => updatePayload[k] === undefined && delete updatePayload[k]);
 
@@ -8460,7 +8505,6 @@ async function adminTxSave() {
       .eq('date', _adminTxDate);
     if (_adminTxCurrent._dbId) updQuery = updQuery.eq('id', _adminTxCurrent._dbId);
     await updQuery;
-    await syncCreditForSale(_adminTxCurrent._dbId, newMethod, newTotal);
 
     if (itemsForDB.length) {
       await deductInventoryForSale({ billNo: _adminTxCurrent.billNo, items: itemsForDB }, _adminTxDate);
@@ -8477,13 +8521,9 @@ async function adminTxSave() {
         completedOrders[idx].itemsText  = newItemsText;
         completedOrders[idx].items      = itemsForDB.length ? itemsForDB : completedOrders[idx].items;
         // Update split fields if applicable
-        if (newMethod === 'split') {
-          completedOrders[idx].splitCash = newTotal * 0.5;
-          completedOrders[idx].splitCard = newTotal * 0.5;
-        } else {
-          completedOrders[idx].splitCash = 0;
-          completedOrders[idx].splitCard = 0;
-        }
+        completedOrders[idx].splitCash = _sc;
+        completedOrders[idx].splitCard = _sd;
+        if (newMethod !== 'split') completedOrders[idx].splitCardMethod = '';
       }
       _recalcAllTotals();
       renderCashView();
