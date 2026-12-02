@@ -1300,6 +1300,27 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);height:100vh
   </div>
 </div>
 
+<!-- ADMIN: EDIT POS EXPENSE -->
+<div class="modal-backdrop" id="pxe-modal">
+  <div class="modal-box" style="max-width:460px;">
+    <div class="modal-title">✏️ Edit POS Expense</div>
+    <div class="modal-sub" id="pxe-sub"></div>
+    <div class="of-label">Type</div>
+    <select id="pxe-type" class="of-input" style="font-size:15px;">
+      <option value="slip">Till (paid from drawer)</option>
+      <option value="finance">Finance (owner / bank)</option>
+    </select>
+    <div class="of-label">What for</div>
+    <div id="pxe-desc-wrap" style="margin-bottom:10px;"></div>
+    <div class="of-label">Amount (Rs)</div>
+    <input class="of-input" type="number" id="pxe-amt" min="0" placeholder="0">
+    <div class="modal-actions" style="margin-top:6px;">
+      <button class="modal-cancel" id="pxe-del-btn" style="background:rgba(192,57,43,0.15);color:var(--red);" onclick="deletePxe()">🗑️ Delete</button>
+      <button class="modal-cancel" onclick="closeModal('pxe-modal')">Cancel</button>
+      <button class="modal-confirm" id="pxe-save-btn" onclick="savePxe()">Save</button>
+    </div>
+  </div>
+</div>
 <!-- ADMIN: EDIT CASHIER'S REPORT -->
 <div class="modal-backdrop" id="xc-edit-modal">
   <div class="modal-box" style="max-width:420px;">
@@ -7543,6 +7564,117 @@ async function saveXcEdit() {
   loadCrossCheck();
 }
 
+function _xcPosExpDetail(d) {
+  const rows = (d._pos && d._pos.expRows) || [];
+  const addBtn = currentStaffRole === 'Admin'
+    ? `<div><button onclick="openExpAdd('${d.id}')" style="margin-top:5px;padding:2px 9px;border-radius:5px;background:rgba(39,174,96,0.12);border:1px dashed rgba(39,174,96,0.4);color:var(--green);font-size:10px;font-weight:700;cursor:pointer;">+ Add POS expense</button></div>`
+    : '';
+  if (!rows.length) return '<div style="font-size:11px;color:var(--text3);margin-top:4px;">POS: no expenses recorded</div>' + addBtn;
+  return '<div style="font-size:11px;color:var(--green);margin-top:6px;line-height:1.9;"><b>POS expenses:</b><br>' +
+    rows.map(t => _xcEsc((t.items_text || '').replace(/^\s*\[FINANCE\]\s*/i, '')) + ' — Rs ' + Math.abs(t.total).toLocaleString('en-PK') +
+      (currentStaffRole === 'Admin' ? ` <button onclick="openExpEdit('${t.id}')" style="padding:1px 7px;border-radius:5px;background:rgba(142,68,173,0.15);border:1px solid rgba(142,68,173,0.4);color:#bb77ff;font-size:10px;font-weight:700;cursor:pointer;">✏️</button>` : '')
+    ).join('<br>') + '</div>' + addBtn;
+}
+
+let _pxeNewDecl = null;
+function openExpAdd(declId) {
+  if (currentStaffRole !== 'Admin') { showToast('Admin only', 'error'); return; }
+  const d = _xcDecls.find(x => String(x.id) === String(declId));
+  if (!d) { showToast('Report not found — click Load and retry', 'error'); return; }
+  _pxeId = null; _pxeNewDecl = d;
+  document.getElementById('pxe-sub').textContent = 'New expense for ' + d.staff + ' — shift ending ' + new Date(d.shift_end).toLocaleString('en-PK');
+  document.getElementById('pxe-type').value = 'slip';
+  const wrap = document.getElementById('pxe-desc-wrap');
+  wrap.innerHTML = expDescFieldHTML('pxe');
+  expSetDesc(wrap, 'pxe', '');
+  document.getElementById('pxe-amt').value = '';
+  document.getElementById('pxe-del-btn').style.display = 'none';
+  document.getElementById('pxe-modal').classList.add('open');
+}
+
+let _pxeId = null;
+function openExpEdit(id) {
+  if (currentStaffRole !== 'Admin') { showToast('Admin only', 'error'); return; }
+  const t = _xcRows.find(x => String(x.id) === String(id));
+  if (!t) { showToast('Expense not found — click Load and retry', 'error'); return; }
+  _pxeId = t.id; _pxeNewDecl = null;
+  document.getElementById('pxe-del-btn').style.display = '';
+  const raw = t.items_text || '';
+  const isFin = /^\s*\[FINANCE\]/i.test(raw);
+  const clean = raw.replace(/^\s*\[FINANCE\]\s*/i, '').trim();
+  document.getElementById('pxe-sub').textContent = (t.staff || '—') + ' — ' + new Date(t.created_at).toLocaleString('en-PK');
+  document.getElementById('pxe-type').value = isFin ? 'finance' : 'slip';
+  const wrap = document.getElementById('pxe-desc-wrap');
+  wrap.innerHTML = expDescFieldHTML('pxe');
+  expSetDesc(wrap, 'pxe', clean);
+  document.getElementById('pxe-amt').value = Math.abs(t.total || 0);
+  document.getElementById('pxe-modal').classList.add('open');
+}
+
+async function savePxe() {
+  if (currentStaffRole !== 'Admin' || (!_pxeId && !_pxeNewDecl)) return;
+  if (!isOnline) { showToast('No internet connection', 'error'); return; }
+  if (!_pxeId) {
+    // New expense added to a shift that is already closed
+    const nd = expGetDesc(document.getElementById('pxe-desc-wrap'), 'pxe');
+    const na = Math.round(Number(document.getElementById('pxe-amt').value));
+    if (!nd) { showToast('Pick or type what the expense was for', 'error'); return; }
+    if (!na || na <= 0) { showToast('Amount must be above 0', 'error'); return; }
+    const fin = document.getElementById('pxe-type').value === 'finance';
+    const txt = (fin ? '[FINANCE] ' : '') + nd;
+    const when = new Date(new Date(_pxeNewDecl.shift_end).getTime() - 60000);   // 1 minute before the shift closed
+    const bizDate = new Date(when.getTime() + 5 * 3600000).toISOString().slice(0, 10);   // Pakistan calendar date, same as todayKey()
+    const b = document.getElementById('pxe-save-btn'); b.disabled = true;
+    const r = await sbWrite('shift_transactions', 'insert', [{
+      id: genId(), branch: activeBranch, date: bizDate, created_at: when.toISOString(),
+      bill_no: 'EXP-X' + genId().slice(0, 6).toUpperCase(), type: 'Expense', table_loc: '',
+      items_text: txt, subtotal: na, total: -na, method: 'expense',
+      staff: _pxeNewDecl.staff, return_reason: nd
+    }]);
+    b.disabled = false;
+    if (r && r.error) { showToast('Could not add expense: ' + r.error, 'error'); return; }
+    _pxeNewDecl = null;
+    closeModal('pxe-modal');
+    showToast('Expense added ✅', 'success');
+    loadCrossCheck();
+    return;
+  }
+  const desc = expGetDesc(document.getElementById('pxe-desc-wrap'), 'pxe');
+  const amt = Math.round(Number(document.getElementById('pxe-amt').value));
+  if (!desc) { showToast('Pick or type what the expense was for', 'error'); return; }
+  if (!amt || amt <= 0) { showToast('Amount must be above 0', 'error'); return; }
+  const isFin = document.getElementById('pxe-type').value === 'finance';
+  const text = (isFin ? '[FINANCE] ' : '') + desc;
+  const btn = document.getElementById('pxe-save-btn');
+  btn.disabled = true;
+  const { data, error } = await sb.from('shift_transactions').update({
+    items_text: text, return_reason: desc, subtotal: amt, total: -amt
+  }).eq('id', _pxeId).select();
+  btn.disabled = false;
+  if (error || !data || !data.length) { showToast('Save failed — check connection / permissions', 'error'); console.error(error); return; }
+  const live = completedOrders.find(o => o.id === _pxeId);
+  if (live) {
+    live.total = -amt; live.itemsText = text; live.expenseDesc = text;
+    live.items = [{ name: text, price: amt, qty: 1, note: '' }];
+    _recalcAllTotals();
+  }
+  closeModal('pxe-modal');
+  showToast('Expense updated ✅', 'success');
+  loadCrossCheck();
+}
+
+async function deletePxe() {
+  if (currentStaffRole !== 'Admin' || !_pxeId) return;
+  if (!confirm('Delete this expense? Cash in drawer will go back up by this amount.')) return;
+  const { error } = await sb.from('shift_transactions').delete().eq('id', _pxeId);
+  if (error) { showToast('Delete failed', 'error'); return; }
+  completedOrders = completedOrders.filter(o => o.id !== _pxeId);
+  _recalcAllTotals();
+  closeModal('pxe-modal');
+  showToast('Expense deleted ✅', 'success');
+  loadCrossCheck();
+}
+
 let _xcRows = [], _xcOpening = 0, _xcDecls = [], _xcStaffRows = [];
 function _xcExpDetail(d) {
   const items = Array.isArray(d.expense_items) ? d.expense_items : [];
@@ -7603,9 +7735,25 @@ async function loadCrossCheck() {
     _xcDecls = decls || [];
     const { data: st } = await sb.from('staff').select('name,role');
     _xcStaffRows = st || [];
-    await Promise.all(_xcDecls.filter(d => !d.session_id).map(async d => {
-      const start = d.shift_start || new Date(new Date(d.shift_end).getTime() - 16 * 3600 * 1000).toISOString();
-      d._pos = _xcCalc(await _xcFetchAll(start, d.shift_end, d.staff));
+    // Live POS figures for EVERY shift (so expense lines show, and edits / added expenses update the numbers).
+    // Shift window = previous cashier's logout -> this cashier's logout, never earlier than 10 AM of that business day.
+    const getBizDayFromForDate = (isoString) => {
+      const pkTime = new Date(new Date(isoString).getTime() + 5 * 3600 * 1000);   // to Pakistan time
+      if (pkTime.getUTCHours() < 10) pkTime.setUTCDate(pkTime.getUTCDate() - 1);  // before 10 AM = previous business day
+      return pkTime.getUTCFullYear() + '-' + String(pkTime.getUTCMonth() + 1).padStart(2, '0') + '-' + String(pkTime.getUTCDate()).padStart(2, '0') + 'T10:00';
+    };
+    const _sessEnd = {};
+    _xcDecls.forEach(d => {
+      const k = d.session_id || d.id, t = new Date(d.shift_end).getTime();
+      if (!_sessEnd[k] || t > _sessEnd[k]) _sessEnd[k] = t;
+    });
+    const _ends = Object.entries(_sessEnd);
+    await Promise.all(_xcDecls.map(async d => {
+      const k = d.session_id || d.id, endMs = _sessEnd[k];
+      let startMs = new Date(_dtLocalToISO(getBizDayFromForDate(d.shift_end))).getTime();
+      _ends.forEach(([k2, t2]) => { if (k2 !== k && t2 < endMs && t2 > startMs) startMs = t2; });
+      d._winStart = new Date(startMs).toISOString();
+      d._pos = _xcCalc(await _xcFetchAll(d._winStart, new Date(endMs).toISOString()));
     }));
   } catch (e) {
     content.innerHTML = '<div style="text-align:center;padding:36px;color:var(--red);">Could not load: ' + _xcEsc(e.message) + '</div>';
@@ -7644,9 +7792,11 @@ function renderCrossCheck() {
   };
 
     // POS figures are stored at submit time; old reports (no session_id) fall back to the live calc.
-  const posOf = d => d.session_id
-    ? { cash: Number(d.pos_cash || 0) - Number(d.pos_expenses || 0), online: Number(d.pos_online || 0), exp: Number(d.pos_expenses || 0) }
-    : { cash: d._pos.cash - d._pos.exp, online: d._pos.online, exp: d._pos.exp };
+  const posOf = d => {
+    if (!d._pos) return { cash: 0, online: 0, exp: 0 }; // fallback safety
+    const _net = d._pos.cash - d._pos.exp;
+    return { cash: _net < 0 ? d._pos.cash : _net, online: d._pos.online, exp: d._pos.exp };
+  };
   const isWrong = d => { const p = posOf(d);
     return Math.round(Number(d.cash_amount) - p.cash) !== 0 || Math.round(Number(d.online_amount) - p.online) !== 0 || Math.round(Number(d.expenses_amount) - p.exp) !== 0; };
 
@@ -7663,7 +7813,7 @@ function renderCrossCheck() {
       const items = [['Cash', d.cash_amount, p.cash], ['Online', d.online_amount, p.online], ['Expenses', d.expenses_amount, p.exp]];
       return items.map((it, i) => `<tr${i === 0 ? ' style="border-top:2px solid var(--border);"' : ''}>
         ${i === 0 ? `<td rowspan="3" style="font-weight:800;vertical-align:top;white-space:nowrap;">Attempt ${d.attempt_no || 1}<br><span style="font-size:11px;color:var(--text3);font-weight:600;">${fmtT(d.created_at || d.shift_end)}</span>${currentStaffRole === 'Admin' ? `<br><button onclick="openXcEdit('${d.id}')" style="margin-top:6px;padding:4px 10px;border-radius:6px;background:rgba(142,68,173,0.15);border:1px solid rgba(142,68,173,0.4);color:#bb77ff;font-family:'Outfit',sans-serif;font-size:11px;font-weight:700;cursor:pointer;">✏️ Edit</button>` : ''}</td>` : ''}
-        <td style="font-weight:600;">${it[0]}${it[0] === 'Expenses' ? _xcExpDetail(d) : ''}</td>
+        <td style="font-weight:600;">${it[0]}${it[0] === 'Expenses' ? _xcExpDetail(d) + _xcPosExpDetail(d) : ''}</td>
         <td style="text-align:right;font-weight:700;color:var(--gold);">${R(it[1])}</td>
         <td style="text-align:right;font-weight:700;color:var(--green);">${R(it[2])}</td>
         <td>${diffCell(it[1], it[2])}</td></tr>`).join('')
@@ -7697,11 +7847,15 @@ const missing = [...new Set(rows.map(t => t.staff).filter(Boolean))].filter(n =>
     <div class="cb-section" style="margin-bottom:12px;">
       <div class="cb-head">${title} (${arr.length}) — ${R(sum(arr, t => Math.abs(t.total)))}</div>
       <table class="transactions-table">
-        <thead><tr><th>Time</th><th>Staff</th><th>Details</th><th style="text-align:right;">Amount</th></tr></thead>
+        <thead><tr><th>Time</th><th>Staff</th><th>Details</th><th style="text-align:right;">Amount</th>${currentStaffRole === 'Admin' ? '<th style="text-align:center;">Action</th>' : ''}</tr></thead>
         <tbody>${arr.map(t => `<tr>
           <td>${fmtT(t.created_at)}</td><td>${_xcEsc(t.staff || '—')}</td>
           <td style="color:var(--text2);font-size:12px;">${_xcEsc([t.items_text, (t.return_reason && t.return_reason !== t.items_text) ? '— ' + t.return_reason : ''].filter(Boolean).join(' '))}</td>
-          <td style="text-align:right;font-weight:700;">${R(Math.abs(t.total))}</td></tr>`).join('')}</tbody>
+          <td style="text-align:right;font-weight:700;">${R(Math.abs(t.total))}</td>
+          ${currentStaffRole === 'Admin' ? `<td style="text-align:center;">
+            <button onclick="${t.method === 'expense' ? `openExpEdit('${t.id}')` : `openAdminTxModal('${t.bill_no}', ${t.date === todayKey()}, '${t.date}', '${t.branch || activeBranch}', '${t.id}')`}" style="padding:4px 10px;border-radius:6px;border:1px solid rgba(142,68,173,0.4);background:rgba(142,68,173,0.1);color:#bb77ff;font-size:11px;font-weight:bold;cursor:pointer;" title="Edit / Delete">✏️ Edit</button>
+          </td>` : ''}
+        </tr>`).join('')}</tbody>
       </table>
     </div>`;
   const by = m => rows.filter(t => t.method === m);
